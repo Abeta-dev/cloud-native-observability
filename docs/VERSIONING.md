@@ -1,10 +1,10 @@
 # Versioning, Stability & Deprecation Policy (`cloud-native-observability`)
 
-`cloud-native-observability` (`v0.4.0`, `Go 1.26.0`) follows **Semantic Versioning 2.0.0 (`SemVer`)** across all observability contracts, Prometheus recording/alerting rules, OpenTelemetry Collector pipelines, ArgoCD GitOps manifests, Terraform modules, and the reference `demo-app` microservice.
+`cloud-native-observability` (`v0.4.1`, `Go 1.26.0`) follows **Semantic Versioning 2.0.0 (`SemVer`)** across all observability contracts, Prometheus recording/alerting rules, OpenTelemetry Collector pipelines, ArgoCD GitOps manifests, Terraform modules, and the reference `demo-app` microservice.
 
 ---
 
-## 1. Component Maturity & Stability Matrix (`v0.4.0`)
+## 1. Component Maturity & Stability Matrix (`v0.4.1`)
 
 | Layer / Component | Canonical Path | Maturity Tier | Stability Guarantee |
 | :--- | :--- | :--- | :--- |
@@ -13,7 +13,7 @@
 | **Alertmanager Routing & Inhibition Contract** | `deploy/kubernetes/alerts/alertmanager.yaml` | **Stable (`GA`)** | Single-source parity enforced against `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`. |
 | **OTel Collector Gateway & Spanmetrics** | `deploy/docker-compose/otel-collector/`, `deploy/kubernetes/helm/otel-collector/` | **Stable (`GA`)** | Exposes `traces_spanmetrics_calls_total` and `traces_spanmetrics_duration_milliseconds_bucket` on `:8889` with `memory_limiter` protection. |
 | **Loki TSDB `v13` Structured Metadata** | `deploy/docker-compose/loki/`, `deploy/kubernetes/helm/loki/` | **Stable (`GA`)** | Enforces low-cardinality stream labels (`service`, `level`, `environment`) and high-cardinality structured metadata (`trace_id`, `span_id`, `request_id`). |
-| **ArgoCD App-of-Apps GitOps Manifests** | `deploy/kubernetes/argocd/` | **Stable (`GA`)** | All `targetRevision` and raw value URLs are synchronized to `v0.4.0` and validated with `kubeconform` (`6` child applications including `observability-alerts`). |
+| **ArgoCD App-of-Apps GitOps Manifests** | `deploy/kubernetes/argocd/` | **Stable (`GA`)** | All `targetRevision` and raw value URLs are synchronized to `v0.4.1` and validated with `kubeconform` (`6` child applications including `observability-alerts`). |
 | **Terraform Observability-as-Code (`OaC`)** | `deploy/terraform/` | **Stable (`GA`)** | Provisions AWS S3 storage, all 4 Helm releases (`kube-prometheus-stack`, `tempo-distributed`, `loki`, `opentelemetry-collector`), and Grafana dashboards/alerts. |
 | **Reference Microservice (`demo-app`)** | `deploy/docker-compose/demo-app/` | **Stable (`GA`)** | Pure Go 1.26.0 standard library (`0` external third-party dependencies, enforced by `./scripts/check_leaf_imports.sh`) with `100.0%` statement coverage. |
 
@@ -35,7 +35,7 @@ To prevent breaking downstream consumers, dashboards, alert routers, or Go refer
 
 ## 3. Release Verification Checklist
 
-Every release tag (`v0.4.0`) must pass all automated repository truth gates before publication:
+Every release tag (`v0.4.1`) must pass all automated repository truth gates before publication:
 
 ```bash
 ./scripts/check_secrets.sh
