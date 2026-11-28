@@ -7,6 +7,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-11-29
+
+Mandatory 6-step AI agent grounding contract (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/<domain>/SKILL.md` -> `docs/CODEGRAPH.md` -> targeted verification), `/impeccable` documentation portal polish, and synchronized `v0.4.1` ArgoCD GitOps manifests.
+
+### Documentation
+- governance: Added the mandatory 6-step grounding order to `AGENTS.md`, added `docs/FLOWS.md` and `docs/CODEGRAPH.md` (deterministic cross-artifact dependency map, `demo-app` AST coordinates, Canonical SLI parity table, dashboard metric bindings, and ArgoCD/Terraform index), and registered both files in `.github/CODEOWNERS` and `.github/module-agents.json`.
+- portal: Completed `/impeccable` polish on `docs/index.html` (added `FLOWS.md` and `CODEGRAPH.md` documentation cards, footer grounding links, and Abeta Go Ecosystem version sync) and synchronized `README.md`, `llms.txt`, `docs/llms.txt`, `docs/VERSIONING.md`, `docs/INTEGRATION_GUIDE.md`, `skills/*/SKILL.md`, `deploy/kubernetes/argocd/`, and `scripts/check_version.sh` to `v0.4.1`.
+
 ## [0.4.0] - 2026-11-21
 
 Module Code-Owner Agent PR governance system (`.github/CODEOWNERS`, `.github/module-agents.json`, `scripts/module_agent_review.sh`, `.github/workflows/module-agent-review.yml`) with live Multi-Skill Quality & Architecture gates (`/impeccable`, `@uncle-bob-craft`, `@effective-agent-skills`, `@security-auditor`), SHA-pinned CodeQL, OpenSSF Scorecard, and Dependabot workflows, hardened GitHub Pages deployment, and `llms.txt` / `docs/llms.txt` AI discovery index.

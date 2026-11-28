@@ -885,7 +885,7 @@
           <li><a href="#snippets">Code Snippets</a></li>
           <li><a href="#docs">Documentation</a></li>
           <li><a href="llms.txt">llms.txt</a></li>
-          <li><span class="nav-badge">v0.4.0</span></li>
+          <li><span class="nav-badge">v0.4.1</span></li>
         </ul>
       </nav>
     </div>
@@ -901,7 +901,7 @@
         </p>
 
         <div class="status-badges" role="list" aria-label="Platform release and verification status">
-          <div class="status-pill success" role="listitem">Release: v0.4.0</div>
+          <div class="status-pill success" role="listitem">Release: v0.4.1</div>
           <div class="status-pill info" role="listitem">CI Gates: Passing</div>
           <div class="status-pill success" role="listitem">demo-app Coverage: 100.0%</div>
           <div class="status-pill purple" role="listitem">Terraform: 1.5+</div>
@@ -1510,6 +1510,24 @@ inhibit_rules:
             </div>
             <a href="SAMPLING_STRATEGIES.md" class="doc-link">Read docs/SAMPLING_STRATEGIES.md →</a>
           </div>
+
+          <!-- Execution Flows -->
+          <div class="doc-card">
+            <div>
+              <h3 class="doc-card-title">End-to-End Execution Flows</h3>
+              <p class="doc-card-desc">Canonical OTel Collector ingestion, burn-rate SLO evaluation, ArgoCD GitOps reconciliation, and 3-layer Terraform provisioning flows.</p>
+            </div>
+            <a href="FLOWS.md" class="doc-link">Read docs/FLOWS.md →</a>
+          </div>
+
+          <!-- CodeGraph & Artifact Index -->
+          <div class="doc-card">
+            <div>
+              <h3 class="doc-card-title">CodeGraph &amp; Artifact Index</h3>
+              <p class="doc-card-desc">Deterministic cross-artifact dependency map, demo-app Go AST coordinates, Canonical SLI parity index, and dashboard metric bindings.</p>
+            </div>
+            <a href="CODEGRAPH.md" class="doc-link">Read docs/CODEGRAPH.md →</a>
+          </div>
         </div>
       </div>
     </section>
@@ -1521,10 +1539,13 @@ inhibit_rules:
       <div class="footer-content">
         <div>
           <p><strong>cloud-native-observability</strong> · Production-Grade Telemetry Architecture</p>
-          <p class="footer-meta">Released under the MIT License · Synchronized to v0.4.0</p>
+          <p class="footer-meta">Released under the MIT License · Synchronized to v0.4.1</p>
         </div>
         <div class="footer-links">
           <a href="https://github.com/abeta-dev/cloud-native-observability" target="_blank" rel="noreferrer">GitHub Repository</a>
+          <a href="https://github.com/abeta-dev/cloud-native-observability/blob/main/AGENTS.md" target="_blank" rel="noreferrer">AGENTS.md</a>
+          <a href="FLOWS.md">Flows</a>
+          <a href="CODEGRAPH.md">CodeGraph</a>
           <a href="RUNBOOKS.md">Runbooks</a>
           <a href="SLO_DESIGN.md">SLO Design</a>
           <a href="llms.txt">llms.txt</a>
@@ -1534,10 +1555,10 @@ inhibit_rules:
       <div class="footer-ecosystem">
         <span><strong>Abeta Go Ecosystem</strong></span>
         <div class="footer-links">
-          <a href="https://abeta-dev.github.io/go-libs/" target="_blank" rel="noreferrer">go-libs v0.5.0 (36 packages)</a>
-          <a href="https://abeta-dev.github.io/go-fintech-india/" target="_blank" rel="noreferrer">go-fintech-india v0.5.0 (GST &amp; TDS)</a>
-          <a href="https://abeta-dev.github.io/go-app-kit/" target="_blank" rel="noreferrer">go-app-kit v0.7.0 (7 engines)</a>
-          <a href="https://abeta-dev.github.io/cloud-native-observability/">cloud-native-observability v0.4.0</a>
+          <a href="https://abeta-dev.github.io/go-libs/" target="_blank" rel="noreferrer">go-libs v0.6.1 (41 packages)</a>
+          <a href="https://abeta-dev.github.io/go-fintech-india/" target="_blank" rel="noreferrer">go-fintech-india v0.6.1 (182 symbols &amp; PII)</a>
+          <a href="https://abeta-dev.github.io/go-app-kit/" target="_blank" rel="noreferrer">go-app-kit v0.8.1 (7 engines)</a>
+          <a href="https://abeta-dev.github.io/cloud-native-observability/">cloud-native-observability v0.4.1</a>
           <a href="llms.txt">llms.txt</a>
         </div>
       </div>
