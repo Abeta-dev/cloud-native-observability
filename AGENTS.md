@@ -50,10 +50,12 @@ Before committing or opening a PR in this repository, always run:
 ./scripts/check_leaf_imports.sh
 ./scripts/check_deprecation.sh
 ./scripts/check_version.sh
+./scripts/check_docs_guardrails.sh
 ./scripts/test_alerts.sh
 (cd deploy/docker-compose/demo-app && go test -race -cover ./...)
 ```
 
+- **PR Docs, `llms.txt`, CodeGraph & Path-Agnostic Guardrails (`./scripts/check_docs_guardrails.sh`)**: Automatically invoked by `check_version.sh` on every PR to enforce byte-for-byte `llms.txt` ↔ `docs/llms.txt` parity, `vX.Y.Z` lock-step across all canonical docs/Makefile/skills/portal, Prometheus alert ↔ Promtool test ↔ `prometheus.yml` wiring, Grafana dashboard ↔ `docs/CODEGRAPH.md` parity, and zero hardcoded local or home-directory paths across all tracked files.
 - **Secret & Credential Scanning Gate (`./scripts/check_secrets.sh`)**: Enforces zero tracked key/`.env` files, PEM private key headers, cloud/API tokens, embedded DSN credentials, and verified git history secrets via TruffleHog.
 - **Zero-Dependency Standard-Library Isolation Gate (`./scripts/check_leaf_imports.sh`)**: Enforces that `deploy/docker-compose/demo-app` remains 100% pure Go standard library (`0` external third-party dependencies).
 - **Strict `N + 2` Deprecation Window Gate (`./scripts/check_deprecation.sh`)**: Enforces `// Deprecated: Since vX.Y.Z (remove in >= vA.B.C). Use <Replacement> instead.` with at least a 2-minor-release (`N + 2`) deprecation window.
