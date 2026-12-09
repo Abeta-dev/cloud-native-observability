@@ -1,6 +1,6 @@
 {
   "repository": "github.com/abeta-dev/cloud-native-observability",
-  "version": "v0.4.1",
+  "version": "v0.5.0",
   "go_version": "1.26.0",
   "coverage_requirement": 100.0,
   "default_owner": "@umesh0492",
@@ -76,7 +76,7 @@
         "deploy/docker-compose/demo-app"
       ],
       "rules": [
-        "Synchronize all ArgoCD Application targetRevision fields and raw valueFiles URLs in deploy/kubernetes/argocd/ to canonical release v0.4.1",
+        "Synchronize all ArgoCD Application targetRevision fields and raw valueFiles URLs in deploy/kubernetes/argocd/ to canonical release v0.5.0",
         "Maintain Kubernetes Helm base values (deploy/kubernetes/helm/) and cloud provider overlays (values-eks.yaml, values-gke.yaml) schema validity",
         "Enforce Terraform module formatting, validation, and Canonical SLI AST equivalence in deploy/terraform/modules/grafana_provisioning/alerts.tf",
         "Never commit plaintext credentials or live cloud secrets in Kubernetes manifests or Terraform state/vars"
@@ -117,7 +117,7 @@
       "rules": [
         "Pass ./scripts/check_secrets.sh and ./scripts/check_version.sh with zero leaked credentials, version drift, or unverified documentation claims",
         "Enforce SHA-pinned GitHub Actions with explicit least-privilege permissions and FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true across .github/workflows/",
-        "Keep AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.4.1",
+        "Keep AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.5.0",
         "Ensure all YAML files pass python3 -m yamllint . and all shell scripts remain Bash 3.2 compatible"
       ]
     }

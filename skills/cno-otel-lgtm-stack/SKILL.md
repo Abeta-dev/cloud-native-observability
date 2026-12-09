@@ -1,9 +1,9 @@
 ---
 name: cno-otel-lgtm-stack
-description: OpenTelemetry Collector spanmetrics, Prometheus, Loki TSDB v13, Tempo, and Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.4.1).
+description: OpenTelemetry Collector spanmetrics, Prometheus, Loki TSDB v13, Tempo, and Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.5.0).
 ---
 
-# `cno-otel-lgtm-stack` Subskill (`v0.4.1`)
+# `cno-otel-lgtm-stack` Subskill (`v0.5.0`)
 
 Key configuration paths:
 - `compose.yaml` & `deploy/docker-compose/docker-compose.yml`

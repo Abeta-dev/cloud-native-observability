@@ -88,10 +88,22 @@ jobs:
 
             # 2. Deduplicate PR Reviews (update existing APPROVED review in-place or create single review)
             if [ "${rc}" -eq 0 ]; then
+              local cr_ids=""
+              cr_ids="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
+                --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "CHANGES_REQUESTED") | .id' || true)"
+              for cr_id in ${cr_ids}; do
+                echo "Dismissing stale CHANGES_REQUESTED review #${cr_id} on PR #${pr_num}..."
+                gh api --method PUT \
+                  "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews/${cr_id}/dismissals" \
+                  -f message="Superseded by passing Module Code-Owner Agent review" >/dev/null 2>&1 || true
+              done
+              local latest_state=""
+              latest_state="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
+                --jq '[.[] | select(.user.login == "github-actions[bot]" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | .state // ""' || true)"
               local approved_ids=""
               approved_ids="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
                 --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id' || true)"
-              if [ -n "${approved_ids}" ]; then
+              if [ "${latest_state}" = "APPROVED" ] && [ -n "${approved_ids}" ]; then
                 local latest_rev_id=""
                 latest_rev_id="$(echo "${approved_ids}" | tail -n1)"
                 echo "Updating existing APPROVED review #${latest_rev_id} in-place on PR #${pr_num}..."
