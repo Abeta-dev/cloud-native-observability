@@ -18,6 +18,7 @@
         "docs/INTEGRATION_GUIDE.md",
         "docs/CLUSTERED_OBSERVABILITY.md",
         "docs/FRONTEND_RUM_TELEMETRY.md",
+        "docs/OUTBOX_CDC_OBSERVABILITY.md",
         "skills/cno-otel-lgtm-stack/**"
       ],
       "packages": [

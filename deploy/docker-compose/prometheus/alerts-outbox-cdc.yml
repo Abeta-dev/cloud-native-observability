@@ -1,0 +1,43 @@
+# =============================================================================
+# Prometheus Alerting Rules: Transactional Outbox & CDC Replication Health
+# =============================================================================
+groups:
+  - name: outbox-cdc.alerts
+    rules:
+      # -------------------------------------------------------------------------
+      # 1. Transactional Outbox Backlog High (> 1000 pending events for 5m)
+      # -------------------------------------------------------------------------
+      - alert: TransactionalOutboxBacklogHigh
+        expr: sum(outbox_pending_events) by (service_name) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Transactional outbox backlog high on {{ $labels.service_name }}"
+          description: "Pending transactional outbox events for {{ $labels.service_name }} exceed 1000 for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#transactionaloutboxbackloghigh"
+
+      # -------------------------------------------------------------------------
+      # 2. Transactional Outbox Dead-Letter Spike (> 5 events in 15m)
+      # -------------------------------------------------------------------------
+      - alert: TransactionalOutboxDeadLetterSpike
+        expr: sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5
+        labels:
+          severity: critical
+        annotations:
+          summary: "Transactional outbox dead-letter spike on {{ $labels.service_name }}"
+          description: "Outbox dead-letter count for {{ $labels.event_type }} on {{ $labels.service_name }} exceeded 5 events in the last 15 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#transactionaloutboxdeadletterspike"
+
+      # -------------------------------------------------------------------------
+      # 3. CDC Replication Lag High (> 30s for 5m)
+      # -------------------------------------------------------------------------
+      - alert: CDCReplicationLagHigh
+        expr: max(cdc_replication_lag_seconds) by (service_name, connector) > 30
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "CDC replication lag high on {{ $labels.service_name }}"
+          description: "CDC replication lag for connector {{ $labels.connector }} on {{ $labels.service_name }} exceeds 30 seconds for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#cdcreplicationlaghigh"

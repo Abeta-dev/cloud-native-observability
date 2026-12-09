@@ -238,14 +238,20 @@ VALID_METRICS = {
     "rum_ui_freeze_duration_ms_count",
     "rum_api_requests_total",
     "rum_events_ingested_total",
+    # Transactional Outbox & CDC Replication Telemetry
+    "outbox_pending_events",
+    "outbox_events_processed_total",
+    "outbox_dead_letter_total",
+    "cdc_replication_lag_seconds",
 }
 
 PROMQL_KEYWORDS = {
     "sum", "rate", "irate", "increase", "histogram_quantile", "by", "without", "or", "and", "unless",
     "vector", "count", "avg", "min", "max", "topk", "bottomk", "last", "lastnotnull",
-    "le", "job", "service", "service_name", "error_kind", "status_class", "status", "app", "level",
-    "mode", "device", "mountpoint", "fstype", "instance", "namespace", "phase", "container", "pod",
-    "type", "refid", "round", "floor", "ceil", "abs", "changes", "resets", "deriv", "predict_linear",
+    "le", "job", "service", "service_name", "error_kind", "status_class", "event_type", "connector",
+    "status", "app", "level", "mode", "device", "mountpoint", "fstype", "instance", "namespace",
+    "phase", "container", "pod", "type", "refid", "round", "floor", "ceil", "abs", "changes",
+    "resets", "deriv", "predict_linear",
 }
 
 errors = []
