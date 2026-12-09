@@ -1,0 +1,83 @@
+rule_files:
+  - alerts-rum.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ---------------------------------------------------------------------------
+  # Test 1: FrontendUnhandledErrorBurst (> 0.5 errors/sec for 2m)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'rum_frontend_errors_total{service_name="frontend-web", error_kind="unhandled_exception"}'
+        values: '0+60x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FrontendUnhandledErrorBurst
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: FrontendUnhandledErrorBurst
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: FrontendUnhandledErrorBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service_name: frontend-web
+              error_kind: unhandled_exception
+            exp_annotations:
+              summary: "Frontend unhandled error burst on frontend-web"
+              description: "Frontend RUM error rate for unhandled_exception on frontend-web exceeds 0.5 errors/sec over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendunhandlederrorburst"
+
+  # ---------------------------------------------------------------------------
+  # Test 2: FrontendMainThreadFreezeSpike (P95 > 1500ms for 2m)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'rum_ui_freeze_duration_ms_bucket{service_name="frontend-web", le="500"}'
+        values: '10+10x10'
+      - series: 'rum_ui_freeze_duration_ms_bucket{service_name="frontend-web", le="1500"}'
+        values: '20+20x10'
+      - series: 'rum_ui_freeze_duration_ms_bucket{service_name="frontend-web", le="3000"}'
+        values: '100+100x10'
+      - series: 'rum_ui_freeze_duration_ms_bucket{service_name="frontend-web", le="+Inf"}'
+        values: '100+100x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FrontendMainThreadFreezeSpike
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: FrontendMainThreadFreezeSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service_name: frontend-web
+            exp_annotations:
+              summary: "Frontend main-thread UI freeze spike on frontend-web"
+              description: "P95 browser main-thread freeze duration for frontend-web exceeds 1500ms over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendmainthreadfreezespike"
+
+  # ---------------------------------------------------------------------------
+  # Test 3: FrontendAPIFiveXXSurge (> 2% 5xx ratio for 2m)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'rum_api_requests_total{service_name="frontend-web", status_class="2xx"}'
+        values: '100+100x10'
+      - series: 'rum_api_requests_total{service_name="frontend-web", status_class="5xx"}'
+        values: '10+10x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FrontendAPIFiveXXSurge
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: FrontendAPIFiveXXSurge
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service_name: frontend-web
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-web"
+              description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"

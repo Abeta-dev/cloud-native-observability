@@ -17,6 +17,7 @@
         "docs/SAMPLING_STRATEGIES.md",
         "docs/INTEGRATION_GUIDE.md",
         "docs/CLUSTERED_OBSERVABILITY.md",
+        "docs/FRONTEND_RUM_TELEMETRY.md",
         "skills/cno-otel-lgtm-stack/**"
       ],
       "packages": [

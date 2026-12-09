@@ -119,6 +119,8 @@ The platform automatically provisions production-grade Grafana dashboards with z
    - Real-time error filter isolating 5xx events and stack traces.
 4. **Microservice Golden Signals & RED Metrics** (`microservice-golden-signals.json`):
    - Request rate (RPS), HTTP 5xx error ratio, P50/P95/P99 latency distributions, and worker pool saturation.
+5. **Frontend RUM & Runtime Errors** (`frontend-rum-errors.json`):
+   - Uncaught JS errors by `error_kind`, browser main-thread freezes (> 1500ms P95), client-observed API 4xx/5xx ratio, and RUM ingest throughput.
 
 ---
 
@@ -185,7 +187,7 @@ Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`
 
 ## 🔔 Golden Signals & Microservice Alerting Rules
 
-In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals** and core instance health in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml). Aggregation expressions preserve routing labels (`service`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
+In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, and frontend RUM telemetry in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml) and [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
 
 | Alert | Condition / PromQL | Severity | Golden Signal | Action |
 |---|---|:---:|:---:|---|
@@ -193,6 +195,9 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `HighErrorRate` | `rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.01` for 2m | `critical` | Errors | Page engineer; triage via Loki logs & APM |
 | `HighLatencyP99` | `histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0` for 2m | `warning` | Latency | Slack notification; inspect Tempo distributed traces |
 | `WorkerpoolQueueNearFull` | `app_workerpool_queue_depth / app_workerpool_queue_capacity > 0.85` for 2m | `warning` | Saturation | Slack notification; check async worker pool utilization |
+| `FrontendUnhandledErrorBurst` | `sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5` for 2m | `warning` | Errors (RUM) | Slack notification; inspect `frontend-rum-errors.json` & Loki |
+| `FrontendMainThreadFreezeSpike` | `histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500` for 2m | `warning` | Latency (RUM) | Slack notification; inspect client long tasks & payloads |
+| `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / sum(rate(rum_api_requests_total[5m])) by (service_name) > 0.02` for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
 
 ---
 
@@ -252,7 +257,7 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 │   │   ├── grafana/                 # Datasources & dashboards provisioning
 │   │   ├── loki/                    # Loki TSDB configuration
 │   │   ├── otel-collector/          # OTLP pipeline gateway configuration
-│   │   ├── prometheus/              # Scrape jobs & Golden Signals alerts (alerts.yml)
+│   │   ├── prometheus/              # Scrape jobs & alert rules (alerts.yml, alerts-rum.yml)
 │   │   ├── tempo/                   # Distributed tracing configuration
 │   │   └── traffic-generator/       # Synthetic microservice traffic simulator
 │   ├── kubernetes/                  # Production GitOps infrastructure
@@ -265,6 +270,7 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 │       ├── modules/                 # Storage, Kubernetes, and Grafana modules
 │       └── README.md                # Decision framework & deployment runbook
 └── docs/
+    ├── FRONTEND_RUM_TELEMETRY.md    # Browser RUM OTLP ingest, PII scrubbing & SLOs
     ├── INTEGRATION_GUIDE.md         # Microservice connection tutorial (go-libs)
     ├── RUNBOOKS.md                  # SRE incident response runbooks
     ├── SAMPLING_STRATEGIES.md       # OpenTelemetry trace sampling strategies guide

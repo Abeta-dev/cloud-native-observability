@@ -232,14 +232,20 @@ VALID_METRICS = {
     "job:http_requests:error_rate_1h",
     "job:http_requests:error_rate_6h",
     "job:http_requests:error_rate_3d",
+    # Frontend RUM & Runtime Error Telemetry
+    "rum_frontend_errors_total",
+    "rum_ui_freeze_duration_ms_bucket",
+    "rum_ui_freeze_duration_ms_count",
+    "rum_api_requests_total",
+    "rum_events_ingested_total",
 }
 
 PROMQL_KEYWORDS = {
-    "sum", "rate", "irate", "histogram_quantile", "by", "without", "or", "and", "unless",
+    "sum", "rate", "irate", "increase", "histogram_quantile", "by", "without", "or", "and", "unless",
     "vector", "count", "avg", "min", "max", "topk", "bottomk", "last", "lastnotnull",
-    "le", "job", "service", "status", "app", "level", "mode", "device", "mountpoint",
-    "fstype", "instance", "namespace", "phase", "container", "pod", "type", "refid",
-    "round", "floor", "ceil", "abs", "changes", "resets", "deriv", "predict_linear",
+    "le", "job", "service", "service_name", "error_kind", "status_class", "status", "app", "level",
+    "mode", "device", "mountpoint", "fstype", "instance", "namespace", "phase", "container", "pod",
+    "type", "refid", "round", "floor", "ceil", "abs", "changes", "resets", "deriv", "predict_linear",
 }
 
 errors = []

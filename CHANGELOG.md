@@ -7,6 +7,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- alerts: Added Frontend RUM & Runtime Error Prometheus alerting rules (`deploy/docker-compose/prometheus/alerts-rum.yml`) and unit tests (`deploy/docker-compose/prometheus/alerts-rum-test.yaml`) covering `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, and `FrontendAPIFiveXXSurge`, wired into `deploy/docker-compose/prometheus/prometheus.yml` and `scripts/test_alerts.sh`.
+- dashboards: Added `deploy/docker-compose/grafana/dashboards/frontend-rum-errors.json` for uncaught JS errors by kind, main-thread freezes > 1500ms, client-observed API 4xx/5xx ratio, and RUM error ingest throughput.
+- docs: Added `docs/FRONTEND_RUM_TELEMETRY.md` (OTLP/HTTP ingest schema, PII scrubbing, SLO thresholds) and updated `docs/RUNBOOKS.md`, `README.md`, `llms.txt`, and `docs/llms.txt`.
+
 ## [0.4.1] - 2026-11-29
 
 Mandatory 6-step AI agent grounding contract (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/<domain>/SKILL.md` -> `docs/CODEGRAPH.md` -> targeted verification), `/impeccable` documentation portal polish, and synchronized `v0.4.1` ArgoCD GitOps manifests.

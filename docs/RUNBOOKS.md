@@ -187,3 +187,48 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
   - Confirm whether the third-party or internal dependent service is experiencing a recognized outage.
   - Verify circuit breaker fallback response mechanisms are executing gracefully without crashing caller goroutines.
   - Once downstream health is restored, observe transition from OPEN to HALF-OPEN to CLOSED.
+
+---
+
+## 4. Frontend RUM & Runtime Error Alerts
+
+<a id="frontendunhandlederrorburst"></a>
+### `FrontendUnhandledErrorBurst`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Unhandled frontend JS error rate exceeds `0.5` errors/sec over 5 minutes (`sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5`).
+- **Target SLA Impact**: Degraded browser session stability and broken client workflows.
+- **Triage Steps**:
+  1. Open the [Frontend RUM & Runtime Errors](http://localhost:3000/d/frontend-rum-errors) dashboard in Grafana.
+  2. Identify the dominant `error_kind` (`unhandled_exception`, `promise_rejection`, or `render_error`) and affected `service_name`.
+  3. Query Loki for correlated browser error logs containing recent `service.version` tags.
+- **Mitigation**:
+  - Roll back the latest frontend bundle release if errors correlate with a recent deployment.
+  - Verify CDN asset integrity and source-map availability for stack trace symbolication.
+
+---
+
+<a id="frontendmainthreadfreezespike"></a>
+### `FrontendMainThreadFreezeSpike`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: P95 browser main-thread freeze duration exceeds `1500ms` over 5 minutes (`histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500`).
+- **Target SLA Impact**: Unresponsive user interface and elevated interaction-to-next-paint (INP) latency.
+- **Triage Steps**:
+  1. Inspect the `UI Main-Thread Freezes (> 1500ms)` panel on [Frontend RUM & Runtime Errors](http://localhost:3000/d/frontend-rum-errors).
+  2. Check whether long-task spikes coincide with large JSON payload deserialization, synchronous state loops, or heavy client-side rendering.
+- **Mitigation**:
+  - Enable pagination or payload truncation at `api-gateway` to bound client-side deserialization size.
+  - Offload heavy synchronous computations to Web Workers or revert the offending UI bundle release.
+
+---
+
+<a id="frontendapifivexxsurge"></a>
+### `FrontendAPIFiveXXSurge`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Client-observed API 5xx error ratio exceeds `2%` (`0.02`) over 5 minutes (`sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / sum(rate(rum_api_requests_total[5m])) by (service_name) > 0.02`).
+- **Target SLA Impact**: End-user API calls failing across `frontend-web` despite potential edge or CDN caching.
+- **Triage Steps**:
+  1. Cross-check [Frontend RUM & Runtime Errors](http://localhost:3000/d/frontend-rum-errors) against [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) to determine if failures originate in `api-gateway` or upstream services.
+  2. Inspect Tempo traces and Loki logs for matching 5xx status codes.
+- **Mitigation**:
+  - Follow the [`HighErrorRate`](#higherrorrate) mitigation steps for the failing backend service or `api-gateway`.
+  - Verify edge proxy upstream health checks and recent API schema changes.

@@ -69,6 +69,7 @@ TEST_FILES=(
   "deploy/kubernetes/alerts/tests/k8s-node-alerts-test.yaml"
   "deploy/kubernetes/alerts/tests/slo-alerts-test.yaml"
   "deploy/docker-compose/prometheus/alerts-test.yaml"
+  "deploy/docker-compose/prometheus/alerts-rum-test.yaml"
 )
 
 PROMTOOL_BIN="promtool"
