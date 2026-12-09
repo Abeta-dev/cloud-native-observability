@@ -17,6 +17,7 @@
 /docs/SAMPLING_STRATEGIES.md           @umesh0492
 /docs/INTEGRATION_GUIDE.md             @umesh0492
 /docs/CLUSTERED_OBSERVABILITY.md       @umesh0492
+/docs/FRONTEND_RUM_TELEMETRY.md        @umesh0492
 
 # ------------------------------------------------------------------------------
 # 2. @cno-sre-slo-alerting-agent (Companion Skill: skills/cno-sre-slo-alerting/SKILL.md)
