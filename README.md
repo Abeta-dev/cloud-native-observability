@@ -121,6 +121,8 @@ The platform automatically provisions production-grade Grafana dashboards with z
    - Request rate (RPS), HTTP 5xx error ratio, P50/P95/P99 latency distributions, and worker pool saturation.
 5. **Frontend RUM & Runtime Errors** (`frontend-rum-errors.json`):
    - Uncaught JS errors by `error_kind`, browser main-thread freezes (> 1500ms P95), client-observed API 4xx/5xx ratio, and RUM ingest throughput.
+6. **Transactional Outbox & CDC Health** (`outbox-cdc-health.json`):
+   - Outbox pending queue depth, worker drain rate, dead-letter events (15m window), and CDC replication lag seconds.
 
 ---
 
@@ -187,7 +189,7 @@ Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`
 
 ## 🔔 Golden Signals & Microservice Alerting Rules
 
-In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, and frontend RUM telemetry in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml) and [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
+In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, frontend RUM telemetry, and transactional outbox / CDC replication in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml), [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml), and [`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`](deploy/docker-compose/prometheus/alerts-outbox-cdc.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
 
 | Alert | Condition / PromQL | Severity | Golden Signal | Action |
 |---|---|:---:|:---:|---|
@@ -198,6 +200,9 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `FrontendUnhandledErrorBurst` | `sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5` for 2m | `warning` | Errors (RUM) | Slack notification; inspect `frontend-rum-errors.json` & Loki |
 | `FrontendMainThreadFreezeSpike` | `histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500` for 2m | `warning` | Latency (RUM) | Slack notification; inspect client long tasks & payloads |
 | `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / sum(rate(rum_api_requests_total[5m])) by (service_name) > 0.02` for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
+| `TransactionalOutboxBacklogHigh` | `sum(outbox_pending_events) by (service_name) > 1000` for 5m | `warning` | Saturation (Outbox) | Slack notification; scale `outbox-worker` & inspect queue |
+| `TransactionalOutboxDeadLetterSpike` | `sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5` | `critical` | Errors (Outbox) | Immediate page; inspect dead-letter events & replay |
+| `CDCReplicationLagHigh` | `max(cdc_replication_lag_seconds) by (service_name, connector) > 30` for 5m | `critical` | Latency (CDC) | Immediate page; verify replication slot & connector health |
 
 ---
 
@@ -257,7 +262,7 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 │   │   ├── grafana/                 # Datasources & dashboards provisioning
 │   │   ├── loki/                    # Loki TSDB configuration
 │   │   ├── otel-collector/          # OTLP pipeline gateway configuration
-│   │   ├── prometheus/              # Scrape jobs & alert rules (alerts.yml, alerts-rum.yml)
+│   │   ├── prometheus/              # Scrape jobs & alert rules (alerts.yml, alerts-rum.yml, alerts-outbox-cdc.yml)
 │   │   ├── tempo/                   # Distributed tracing configuration
 │   │   └── traffic-generator/       # Synthetic microservice traffic simulator
 │   ├── kubernetes/                  # Production GitOps infrastructure
@@ -272,6 +277,7 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 └── docs/
     ├── FRONTEND_RUM_TELEMETRY.md    # Browser RUM OTLP ingest, PII scrubbing & SLOs
     ├── INTEGRATION_GUIDE.md         # Microservice connection tutorial (go-libs)
+    ├── OUTBOX_CDC_OBSERVABILITY.md  # Transactional outbox & CDC metrics, alerts & SLOs
     ├── RUNBOOKS.md                  # SRE incident response runbooks
     ├── SAMPLING_STRATEGIES.md       # OpenTelemetry trace sampling strategies guide
     ├── SLO_DESIGN.md                # Mathematical error budget calculation guide

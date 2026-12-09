@@ -232,3 +232,48 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 - **Mitigation**:
   - Follow the [`HighErrorRate`](#higherrorrate) mitigation steps for the failing backend service or `api-gateway`.
   - Verify edge proxy upstream health checks and recent API schema changes.
+
+---
+
+## 5. Transactional Outbox & CDC Alerts
+
+<a id="transactionaloutboxbackloghigh"></a>
+### `TransactionalOutboxBacklogHigh`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Pending transactional outbox events exceed `1000` for more than 5 minutes (`sum(outbox_pending_events) by (service_name) > 1000`).
+- **Target SLA Impact**: Delayed asynchronous event propagation and eventual-consistency drift across downstream consumers.
+- **Triage Steps**:
+  1. Open the [Transactional Outbox & CDC Health](http://localhost:3000/d/outbox-cdc-health) dashboard in Grafana.
+  2. Compare `Outbox Queue Depth` against `Worker Drain Rate` to determine whether producer volume spiked or `outbox-worker` throughput dropped.
+  3. Inspect Loki logs for `service_name="outbox-worker"` to identify lock contention, database pool saturation, or downstream broker timeouts.
+- **Mitigation**:
+  - Scale `outbox-worker` replicas horizontally or increase batch polling concurrency.
+  - Verify downstream message broker or webhook target availability.
+
+---
+
+<a id="transactionaloutboxdeadletterspike"></a>
+### `TransactionalOutboxDeadLetterSpike`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Dead-lettered outbox events exceed `5` in a 15-minute window (`sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5`).
+- **Target SLA Impact**: Unprocessed state transitions requiring manual replay or schema remediation.
+- **Triage Steps**:
+  1. Inspect `Dead-Letter Events (15m Window)` on [Transactional Outbox & CDC Health](http://localhost:3000/d/outbox-cdc-health) to isolate the failing `event_type`.
+  2. Query Loki logs for dead-letter transition entries and inspect the linked `trace_id` in Tempo.
+- **Mitigation**:
+  - Fix the downstream consumer contract mismatch or transient dependency failure.
+  - Replay affected dead-letter rows after verifying idempotent consumer handling.
+
+---
+
+<a id="cdcreplicationlaghigh"></a>
+### `CDCReplicationLagHigh`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: CDC replication lag exceeds `30` seconds for more than 5 minutes (`max(cdc_replication_lag_seconds) by (service_name, connector) > 30`).
+- **Target SLA Impact**: Stale read projections, delayed audit pipelines, and PostgreSQL WAL disk accumulation risk.
+- **Triage Steps**:
+  1. Inspect `CDC Lag Seconds` on [Transactional Outbox & CDC Health](http://localhost:3000/d/outbox-cdc-health) to identify the lagging `connector`.
+  2. Verify replication slot status (`pg_replication_slots`) and connector pod health (`kubectl get pods`).
+- **Mitigation**:
+  - Restart or scale the stalled CDC connector task and confirm WAL retention headroom on primary storage.
+  - Check downstream sink backpressure (object storage, message broker, or analytical store).
