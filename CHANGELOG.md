@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-10
+
+Automated PR documentation, `llms.txt` parity, Prometheus alert/Promtool wiring, Grafana dashboard CodeGraph completeness, and zero-local-path guardrails (`scripts/check_docs_guardrails.sh`) wired into `scripts/check_version.sh`, plus synchronized `v0.5.1` ArgoCD GitOps manifests and documentation portals.
+
+### Changed
+- governance: Added `scripts/check_docs_guardrails.sh` (invoked automatically by `scripts/check_version.sh` on every PR) enforcing byte-for-byte `llms.txt` ↔ `docs/llms.txt` parity, zero hardcoded local paths across all tracked files, `vX.Y.Z` lock-step across canonical docs/Makefile/skills/portal, Prometheus alert ↔ Promtool test ↔ `prometheus.yml` wiring, and Grafana dashboard ↔ `docs/CODEGRAPH.md` parity.
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `CONTRIBUTING.md`, `Makefile`, `.github/module-agents.json`, `.github/PULL_REQUEST_TEMPLATE.md`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests, and `scripts/check_version.sh` to `v0.5.1`.
+
 ## [0.5.0] - 2026-12-09
 
 Frontend RUM error telemetry and Transactional Outbox / CDC replication observability packs (Prometheus alert rules, Promtool unit tests, Grafana dashboards, incident runbooks, and architecture guides), SHA-pinned GitHub Actions updates, and synchronized `v0.5.0` ArgoCD GitOps manifests & `/impeccable`-audited portal.

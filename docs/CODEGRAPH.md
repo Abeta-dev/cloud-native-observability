@@ -1,8 +1,8 @@
-# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.5.0`)
+# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.5.1`)
 
 > **Step 5 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/*/SKILL.md` -> **`docs/CODEGRAPH.md`** -> targeted source reads only for verification).
 
-This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.5.0`, Go `1.26.0`).
+This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.5.1`, Go `1.26.0`).
 
 ---
 
@@ -77,7 +77,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
-- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.5.0`)
+- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.5.1`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
 - **Terraform Root & Modules (`deploy/terraform/`)**:

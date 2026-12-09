@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Module Code-Owner Agent Automated PR Review & Verification Engine
-# Repository: github.com/abeta-dev/cloud-native-observability (v0.5.0)
+# Repository: github.com/abeta-dev/cloud-native-observability (v0.5.1)
 # Compatible with Bash 3.2+ (macOS default bash & Ubuntu CI runners)
 # ==============================================================================
 
@@ -618,7 +618,7 @@ md_lines = [
     "<!-- abeta-module-agent-review -->",
     f"## 🤖 Module Code-Owner Agent Review — {verdict_banner}",
     "",
-    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.5.0')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
+    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.5.1')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
     "",
     "### 📊 Module Code-Owner Agent Sign-Off Matrix",
     "",
