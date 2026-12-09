@@ -702,6 +702,10 @@ if [ -x "${SCRIPT_DIR}/check_deprecation.sh" ]; then
   "${SCRIPT_DIR}/check_deprecation.sh"
 fi
 
+if [ -x "${SCRIPT_DIR}/check_docs_guardrails.sh" ]; then
+  "${SCRIPT_DIR}/check_docs_guardrails.sh"
+fi
+
 if [ -x "${SCRIPT_DIR}/check_secrets.sh" ]; then
   "${SCRIPT_DIR}/check_secrets.sh"
 fi
