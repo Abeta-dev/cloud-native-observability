@@ -1,8 +1,8 @@
-# End-to-End Execution Flows — `cloud-native-observability` (`v0.4.1`)
+# End-to-End Execution Flows — `cloud-native-observability` (`v0.5.0`)
 
 > **Step 3 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> **`docs/FLOWS.md`** -> `skills/*/SKILL.md` -> `docs/CODEGRAPH.md` -> targeted source reads only for verification).
 
-This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.4.1`, Go `1.26.0`).
+This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.5.0`, Go `1.26.0`).
 
 ---
 
@@ -44,12 +44,13 @@ flowchart TD
 ```
 
 - **Cross-deployment AST equivalence**: `./scripts/test_alerts.sh` and `./scripts/check_version.sh` verify that `deploy/slo/canonical_sli.promql`, Docker Compose alerts (`deploy/docker-compose/prometheus/alerts.yml`), Kubernetes alerts (`deploy/kubernetes/alerts/slo-alerts.yaml`), and Terraform alerts (`deploy/terraform/modules/grafana_provisioning/alerts.tf`) share the exact same canonical error-ratio PromQL AST.
+- **Frontend RUM & Transactional Outbox/CDC Observability**: Browser RUM telemetry (`rum_frontend_errors_total`, `rum_ui_freeze_duration_ms_*`, `rum_api_requests_total`, `rum_events_ingested_total`) is evaluated by `deploy/docker-compose/prometheus/alerts-rum.yml` and visualized in `frontend-rum-errors.json` (`docs/FRONTEND_RUM_TELEMETRY.md`). Transactional outbox and CDC metrics (`outbox_pending_events`, `outbox_events_processed_total`, `outbox_dead_letter_total`, `cdc_replication_lag_seconds`) are evaluated by `deploy/docker-compose/prometheus/alerts-outbox-cdc.yml` and visualized in `outbox-cdc-health.json` (`docs/OUTBOX_CDC_OBSERVABILITY.md`). Both alert suites are unit-tested via `promtool` in `./scripts/test_alerts.sh`.
 
 ---
 
 ## 3. Kubernetes GitOps Delivery Flow (ArgoCD App-of-Apps + Helm Overlays)
 
-1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.4.1`.
+1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.5.0`.
 2. Child `Application` manifests under `deploy/kubernetes/argocd/apps/` reconcile:
    - `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana)
    - `loki`, `tempo`, `opentelemetry-collector`
@@ -71,6 +72,6 @@ flowchart TD
 1. `./scripts/check_secrets.sh` — TruffleHog verified git history + static secret/DSN scan.
 2. `./scripts/check_leaf_imports.sh` — Confirms `deploy/docker-compose/demo-app` remains 100% pure Go standard library (`0` third-party dependencies).
 3. `./scripts/check_deprecation.sh` — Enforces strict `N + 2` deprecation window formatting.
-4. `./scripts/check_version.sh` — Validates `v0.4.1` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Grafana dashboard metric catalogs, and documentation claims.
+4. `./scripts/check_version.sh` — Validates `v0.5.0` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Grafana dashboard metric catalogs, and documentation claims.
 5. `./scripts/test_alerts.sh` — Validates PromQL AST equivalence and Alertmanager standalone/Helm parity.
 6. `(cd deploy/docker-compose/demo-app && go test -race -cover ./...)` — Enforces `100.0%` statement coverage with zero data races.

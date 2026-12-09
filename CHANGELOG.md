@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
+Frontend RUM error telemetry and Transactional Outbox / CDC replication observability packs (Prometheus alert rules, Promtool unit tests, Grafana dashboards, incident runbooks, and architecture guides), SHA-pinned GitHub Actions updates, and synchronized `v0.5.0` ArgoCD GitOps manifests & `/impeccable`-audited portal.
+
 ### Added
 - alerts: Added Transactional Outbox & CDC Replication Prometheus alerting rules (`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`) and unit tests (`deploy/docker-compose/prometheus/alerts-outbox-cdc-test.yaml`) covering `TransactionalOutboxBacklogHigh`, `TransactionalOutboxDeadLetterSpike`, and `CDCReplicationLagHigh`, wired into `deploy/docker-compose/prometheus/prometheus.yml` and `scripts/test_alerts.sh`.
 - dashboards: Added `deploy/docker-compose/grafana/dashboards/outbox-cdc-health.json` for outbox queue depth, worker drain rate, dead-letter events, and CDC replication lag seconds.
@@ -16,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - alerts: Added Frontend RUM & Runtime Error Prometheus alerting rules (`deploy/docker-compose/prometheus/alerts-rum.yml`) and unit tests (`deploy/docker-compose/prometheus/alerts-rum-test.yaml`) covering `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, and `FrontendAPIFiveXXSurge`, wired into `deploy/docker-compose/prometheus/prometheus.yml` and `scripts/test_alerts.sh`.
 - dashboards: Added `deploy/docker-compose/grafana/dashboards/frontend-rum-errors.json` for uncaught JS errors by kind, main-thread freezes > 1500ms, client-observed API 4xx/5xx ratio, and RUM error ingest throughput.
 - docs: Added `docs/FRONTEND_RUM_TELEMETRY.md` (OTLP/HTTP ingest schema, PII scrubbing, SLO thresholds) and updated `docs/RUNBOOKS.md`, `README.md`, `llms.txt`, and `docs/llms.txt`.
+
+### Changed
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests, and `scripts/check_version.sh` to `v0.5.0`, bumped SHA-pinned GitHub Actions across `.github/workflows/*.yml`, and hardened `module-agent-review.yml` stale review dismissal.
 
 ## [0.4.1] - 2026-11-29
 

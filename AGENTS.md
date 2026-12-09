@@ -1,6 +1,6 @@
 # AGENTS.md — `cloud-native-observability` (`github.com/abeta-dev/cloud-native-observability`)
 
-Production-grade OpenTelemetry + LGTM (`Loki` + `Grafana` + `Tempo` + `Prometheus`) observability blueprint (`v0.4.1`, `Go 1.26.0`) with Google SRE multi-window burn-rate alerting, Kubernetes ArgoCD GitOps overlays, and Terraform Observability-as-Code.
+Production-grade OpenTelemetry + LGTM (`Loki` + `Grafana` + `Tempo` + `Prometheus`) observability blueprint (`v0.5.0`, `Go 1.26.0`) with Google SRE multi-window burn-rate alerting, Kubernetes ArgoCD GitOps overlays, and Terraform Observability-as-Code.
 
 ## Mandatory Grounding Before Generation (Fixed Analysis Order)
 
@@ -26,13 +26,13 @@ Load the smallest subskill that matches your task:
 
 ## Module Code-Owner Agents & Automated PR Review
 
-Every path in `cloud-native-observability` (`v0.4.1`) is mapped via [`.github/CODEOWNERS`](.github/CODEOWNERS) and [`.github/module-agents.json`](.github/module-agents.json) to one of 4 domain-specialized Module Code-Owner Agents (`@umesh0492`), audited automatically on every Pull Request by `./scripts/module_agent_review.sh` and [`.github/workflows/module-agent-review.yml`](.github/workflows/module-agent-review.yml):
+Every path in `cloud-native-observability` (`v0.5.0`) is mapped via [`.github/CODEOWNERS`](.github/CODEOWNERS) and [`.github/module-agents.json`](.github/module-agents.json) to one of 4 domain-specialized Module Code-Owner Agents (`@umesh0492`), audited automatically on every Pull Request by `./scripts/module_agent_review.sh` and [`.github/workflows/module-agent-review.yml`](.github/workflows/module-agent-review.yml):
 
 | Module Code-Owner Agent | Companion Skill | Owned Paths | Enforced PR Verification Gates |
 | :--- | :--- | :--- | :--- |
 | **`@cno-otel-lgtm-stack-agent`** | [`skills/cno-otel-lgtm-stack/SKILL.md`](skills/cno-otel-lgtm-stack/SKILL.md) | `/compose.yaml`, `/deploy/docker-compose/`, `/docs/SAMPLING_STRATEGIES.md`, `/docs/INTEGRATION_GUIDE.md`, `/docs/CLUSTERED_OBSERVABILITY.md`, `/docs/FRONTEND_RUM_TELEMETRY.md`, `/docs/OUTBOX_CDC_OBSERVABILITY.md` | `demo-app` unit & race tests (`100.0%` coverage), OTel Collector `memory_limiter` + `spanmetrics` (`:8889`), Loki TSDB `v13` structured metadata, Grafana dashboard metric catalog validation |
 | **`@cno-sre-slo-alerting-agent`** | [`skills/cno-sre-slo-alerting/SKILL.md`](skills/cno-sre-slo-alerting/SKILL.md) | `/deploy/slo/`, `/deploy/kubernetes/alerts/`, `/docs/SLO_DESIGN.md`, `/docs/RUNBOOKS.md`, `/scripts/test_alerts.sh` | Canonical Availability SLI PromQL AST equivalence, Google SRE multi-window burn-rate alerts (`14.4x`, `6.0x`, `1.0x`), Alertmanager standalone/Helm parity, runbook synchronization |
-| **`@cno-gitops-terraform-agent`** | [`skills/cno-gitops-terraform/SKILL.md`](skills/cno-gitops-terraform/SKILL.md) | `/deploy/kubernetes/argocd/`, `/deploy/kubernetes/helm/`, `/deploy/kubernetes/examples/`, `/deploy/kubernetes/overlays/`, `/deploy/kubernetes/secrets/`, `/deploy/kubernetes/network-policies/`, `/deploy/terraform/`, `/docs/TERRAFORM_GUIDE.md` | ArgoCD `v0.4.1` revision parity, Helm values & cloud overlays (`values-eks.yaml`, `values-gke.yaml`), Terraform module & Canonical SLI AST equivalence |
+| **`@cno-gitops-terraform-agent`** | [`skills/cno-gitops-terraform/SKILL.md`](skills/cno-gitops-terraform/SKILL.md) | `/deploy/kubernetes/argocd/`, `/deploy/kubernetes/helm/`, `/deploy/kubernetes/examples/`, `/deploy/kubernetes/overlays/`, `/deploy/kubernetes/secrets/`, `/deploy/kubernetes/network-policies/`, `/deploy/terraform/`, `/docs/TERRAFORM_GUIDE.md` | ArgoCD `v0.5.0` revision parity, Helm values & cloud overlays (`values-eks.yaml`, `values-gke.yaml`), Terraform module & Canonical SLI AST equivalence |
 | **`@cno-platform-governance-agent`** | [`skills/cloud-native-observability/SKILL.md`](skills/cloud-native-observability/SKILL.md) | `/.github/`, `/scripts/`, `/docs/index.html`, `/docs/llms.txt`, `/docs/FLOWS.md`, `/docs/CODEGRAPH.md`, `/docs/VERSIONING.md`, `/docs/adr/`, `/skills/`, `/AGENTS.md`, `/ARCHITECTURE.md`, `/README.md`, `/CHANGELOG.md`, `/llms.txt`, `/Makefile`, `/.yamllint` | `./scripts/check_secrets.sh`, `./scripts/check_leaf_imports.sh`, `./scripts/check_deprecation.sh`, `./scripts/check_version.sh`, SHA-pinned GitHub Actions (`FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`), Bash 3.2 syntax, and `yamllint` verification |
 
 Run the local Module Code-Owner Agent review before pushing:

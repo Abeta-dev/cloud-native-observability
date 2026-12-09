@@ -1,8 +1,8 @@
-# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.4.1`)
+# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.5.0`)
 
 > **Step 5 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/*/SKILL.md` -> **`docs/CODEGRAPH.md`** -> targeted source reads only for verification).
 
-This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.4.1`, Go `1.26.0`).
+This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.5.0`, Go `1.26.0`).
 
 ---
 
@@ -56,6 +56,8 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | **Kubernetes SLO Alerts** | `deploy/kubernetes/alerts/slo-alerts.yaml` | 5 recording rules (`job:http_requests:error_rate_{5m,30m,1h,6h,3d}`) + `14.4x` (5m/1h), `6.0x` (30m/6h), `1.0x` (6h/3d) |
 | **Terraform Grafana Alerts** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | Must match Canonical SLI AST (`./scripts/check_version.sh`) |
 | **Alertmanager Config** | `deploy/kubernetes/alerts/alertmanager.yaml` | Semantically identical to `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` |
+| **Frontend RUM Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-rum.yml` & `alerts-rum-test.yaml` | `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, `FrontendAPIFiveXXSurge` (`docs/FRONTEND_RUM_TELEMETRY.md`) |
+| **Outbox & CDC Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-outbox-cdc.yml` & `alerts-outbox-cdc-test.yaml` | `TransactionalOutboxBacklogHigh`, `TransactionalOutboxDeadLetterSpike`, `CDCReplicationLagHigh` (`docs/OUTBOX_CDC_OBSERVABILITY.md`) |
 | **Incident Runbooks** | `docs/RUNBOOKS.md` | Must cover every firing alert name |
 
 ---
@@ -68,12 +70,14 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | `microservice-apm.json` | `traces_spanmetrics_calls_total`, `traces_spanmetrics_duration_milliseconds_bucket`, `app_circuit_breaker_*`, `app_workerpool_*`, `app_cache_*` |
 | `logs-explorer.json` | Loki TSDB `v13` streams correlated by structured metadata (`trace_id`, `span_id`, `request_id`) |
 | `platform-overview.json` | `up`, `prometheus_tsdb_head_series`, `loki_ingester_memory_chunks`, `tempo_ingester_blocks_active`, `otelcol_process_memory_rss` |
+| `frontend-rum-errors.json` | `rum_frontend_errors_total`, `rum_ui_freeze_duration_ms_bucket`, `rum_api_requests_total`, `rum_events_ingested_total` |
+| `outbox-cdc-health.json` | `outbox_pending_events`, `outbox_events_processed_total`, `outbox_dead_letter_total`, `cdc_replication_lag_seconds` |
 
 ---
 
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
-- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.4.1`)
+- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.5.0`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
 - **Terraform Root & Modules (`deploy/terraform/`)**:
