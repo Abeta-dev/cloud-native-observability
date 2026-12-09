@@ -1,8 +1,8 @@
-# End-to-End Execution Flows — `cloud-native-observability` (`v0.5.0`)
+# End-to-End Execution Flows — `cloud-native-observability` (`v0.5.1`)
 
 > **Step 3 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> **`docs/FLOWS.md`** -> `skills/*/SKILL.md` -> `docs/CODEGRAPH.md` -> targeted source reads only for verification).
 
-This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.5.0`, Go `1.26.0`).
+This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.5.1`, Go `1.26.0`).
 
 ---
 
@@ -50,7 +50,7 @@ flowchart TD
 
 ## 3. Kubernetes GitOps Delivery Flow (ArgoCD App-of-Apps + Helm Overlays)
 
-1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.5.0`.
+1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.5.1`.
 2. Child `Application` manifests under `deploy/kubernetes/argocd/apps/` reconcile:
    - `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana)
    - `loki`, `tempo`, `opentelemetry-collector`
@@ -72,6 +72,6 @@ flowchart TD
 1. `./scripts/check_secrets.sh` — TruffleHog verified git history + static secret/DSN scan.
 2. `./scripts/check_leaf_imports.sh` — Confirms `deploy/docker-compose/demo-app` remains 100% pure Go standard library (`0` third-party dependencies).
 3. `./scripts/check_deprecation.sh` — Enforces strict `N + 2` deprecation window formatting.
-4. `./scripts/check_version.sh` — Validates `v0.5.0` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Grafana dashboard metric catalogs, and documentation claims.
+4. `./scripts/check_version.sh` — Validates `v0.5.1` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Grafana dashboard metric catalogs, and documentation claims.
 5. `./scripts/test_alerts.sh` — Validates PromQL AST equivalence and Alertmanager standalone/Helm parity.
 6. `(cd deploy/docker-compose/demo-app && go test -race -cover ./...)` — Enforces `100.0%` statement coverage with zero data races.

@@ -1,11 +1,11 @@
 ---
 name: cloud-native-observability
-description: Umbrella router and operational blueprint for github.com/abeta-dev/cloud-native-observability (v0.5.0). Use when instrumenting Go services with OpenTelemetry, configuring OTel Collector + Prometheus + Grafana + Loki + Tempo, authoring Google SRE burn-rate SLO alerts, or deploying via ArgoCD and Terraform.
+description: Umbrella router and operational blueprint for github.com/abeta-dev/cloud-native-observability (v0.5.1). Use when instrumenting Go services with OpenTelemetry, configuring OTel Collector + Prometheus + Grafana + Loki + Tempo, authoring Google SRE burn-rate SLO alerts, or deploying via ArgoCD and Terraform.
 ---
 
-# `cloud-native-observability` Umbrella Skill (`v0.5.0`)
+# `cloud-native-observability` Umbrella Skill (`v0.5.1`)
 
-Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.5.0`, `Go 1.26.0`)
+Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.5.1`, `Go 1.26.0`)
 
 ## When to Use
 
