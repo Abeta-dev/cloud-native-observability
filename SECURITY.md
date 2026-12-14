@@ -2,13 +2,13 @@
 
 ## Supported Versions
 
-`cloud-native-observability` provides security updates for the current minor release series (currently v0.5.2):
+`cloud-native-observability` provides security updates for the current minor release series (currently v0.6.0):
 
-| Version Series | Security Updates       | Status               |
-| -------------- | ---------------------- | -------------------- |
-| 0.5.x          | :white_check_mark: Yes | **Active / Current** |
-| 0.4.x          | :white_check_mark: Yes | Maintenance          |
-| < 0.4.0        | :x: No                 | End-of-Life          |
+| Version Series | Security Updates       | Status                                 |
+| -------------- | ---------------------- | -------------------------------------- |
+| 0.6.x          | :white_check_mark: Yes | **Active / Current** (currently v0.6.0) |
+| 0.5.x          | :white_check_mark: Yes | Maintenance                            |
+| < 0.5.0        | :x: No                 | End-of-Life                            |
 
 ---
 
@@ -42,7 +42,8 @@ This repository adheres to strict cloud-native security principles:
 4. **Least-Privilege RBAC**: Prometheus and OpenTelemetry Collector ServiceAccounts have read-only cluster inspection permissions (`get`, `list`, `watch` on Pods, Services, Endpoints, and Nodes).
 5. **Container Hardening**: All demo and tooling containers run with `readOnlyRootFilesystem: true`, non-root execution (`runAsNonRoot: true`), and dropped capabilities (`drop: ["ALL"]`).
 6. **CI/CD Action Hardening**: All GitHub Actions automation workflows pin actions to immutable commit SHAs with minimum `permissions: read-all` scopes to defend against pipeline supply-chain compromise.
-7. **OTel Collector Edge PII & Credential Redaction**: Both Docker Compose (`deploy/docker-compose/otel-collector/otel-collector-config.yml`) and Kubernetes Helm (`deploy/kubernetes/helm/otel-collector/values.yaml`) pipelines enforce `transform/pii_redaction` to scrub sensitive attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential patterns before telemetry reaches Tempo or Loki.
+7. **OTel Collector Edge PII & Credential Redaction**: Standard Docker Compose (`deploy/docker-compose/otel-collector/otel-collector-config.yml`), Single-Node VPS (`deploy/docker-compose/single-node/otel-collector-config.yml`), and Kubernetes Helm (`deploy/kubernetes/helm/otel-collector/values.yaml`) pipelines enforce `transform/pii_redaction` to scrub sensitive attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`, `pan`, `aadhaar`, `ssn`, `cvv`, `private_key`) and Bearer/JWT/credential/PII patterns before telemetry reaches Tempo or Loki.
+8. **Single-Node Loopback & Auth-Proxy Isolation**: The single-node VPS profile (`deploy/docker-compose/docker-compose.single-node.yml`) binds every telemetry service strictly to `127.0.0.1` (`network_mode: host`), disables Grafana local login/basic/anonymous auth, and requires fronting reverse proxies to strip client-supplied `X-WEBAUTH-*` headers before `forward_auth` SSO verification.
 
 ---
 

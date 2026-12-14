@@ -99,3 +99,42 @@ Therefore, the Availability SLI strictly restricts the numerator to **HTTP 5xx s
 | **Layer 2: Production GitOps** | `deploy/kubernetes/alerts/slo-alerts.yaml` | `slo.availability.recording` & `burnrate` | `sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, namespace) / sum(rate(http_requests_total[5m])) by (service, namespace)` | 5m / 30m / 1h / 6h / 3d |
 | **Layer 3: Observability as Code** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | `HighErrorRateP1` & Dashboard | `(sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) * 100` | 5m |
 
+---
+
+## 6. Volume-Gated Low-Traffic Burn-Rate Protection
+
+Pure error-ratio alerting (`5xx / total > threshold`) works reliably on high-RPS services, but degrades sharply on low-traffic services, staging environments, or off-peak overnight windows. When a service receives only 4 requests in 5 minutes and 1 transient error occurs, the instantaneous error ratio spikes to `25%` (`250x` a 99.9% SLO error budget), waking on-call engineers for a single failed request.
+
+### Dual Minimum-Sample Floor Pattern
+
+To eliminate low-traffic false positives without sacrificing detection speed during real incidents, combine the error-ratio threshold with **two explicit sample floors**:
+
+1. **Minimum Request Volume Floor**: Confirm sufficient traffic in the evaluation window (for example `sum by (service) (increase(http_requests_total[5m])) >= 30`).
+2. **Minimum Error Count Floor**: Confirm the failure is repeatable rather than a single isolated fault (for example `sum by (service) (increase(http_requests_total{status=~"5.."}[5m])) >= 3`).
+
+### PromQL Implementation (`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`)
+
+```promql
+# Precomputed 5m recording rules (group: slo.low_traffic_guard)
+# - job:http_requests:volume_5m      = sum by (service) (increase(http_requests_total[5m]))
+# - job:http_requests:errors_5m      = sum by (service) (increase(http_requests_total{status=~"5.."}[5m]))
+# - job:http_requests:error_ratio_5m = (sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+#                                       or (0 * sum by (service) (rate(http_requests_total[5m]))))
+#                                      / (sum by (service) (rate(http_requests_total[5m])) > 0)
+
+# Volume-gated alert (LowTrafficHighErrorBurst)
+(job:http_requests:error_ratio_5m > 0.05)
+and
+(job:http_requests:volume_5m >= 30)
+and
+(job:http_requests:errors_5m >= 3)
+```
+
+| Scenario | 5m Volume | 5m 5xx Count | Error Ratio | Alert Outcome |
+|---|:---:|:---:|:---:|---|
+| Single transient fault during off-peak window | `10` | `5` | `50.0%` | **Suppressed** (`volume < 30`) |
+| Isolated error under normal load | `100` | `1` | `1.0%` | **Suppressed** (`ratio <= 5%`, `errors < 3`) |
+| Sustained error burst under active traffic | `100` | `10` | `10.0%` | **Fires** after `for: 2m` |
+
+> **Canonical SLI Preservation**: The volume-gated guard complements the canonical multi-window burn-rate alerts without modifying `deploy/slo/canonical_sli.promql`. Both firing and low-traffic non-firing behaviors are verified via `promtool test rules` in `deploy/docker-compose/prometheus/alerts-infra-runtime-test.yaml`.
+

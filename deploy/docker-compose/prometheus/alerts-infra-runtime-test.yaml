@@ -1,0 +1,353 @@
+rule_files:
+  - alerts-infra-runtime.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ---------------------------------------------------------------------------
+  # Test 1: LowTrafficHighErrorBurst — Firing (>=30 req/5m, >=3 5xx, >5%)
+  #         AND Non-Firing (low-volume service with 50% ratio but <30 req/5m,
+  #         plus healthy high-volume service with <5% error ratio)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing service: 18x200 + 2x500 per min => 100 req/5m, 10 5xx/5m (10%)
+      - series: 'http_requests_total{service="api-gateway", status="200"}'
+        values: '0+18x15'
+      - series: 'http_requests_total{service="api-gateway", status="500"}'
+        values: '0+2x15'
+      # Non-firing low-traffic service: 1x200 + 1x500 per min => 10 req/5m (<30 floor), 50% ratio
+      - series: 'http_requests_total{service="low-traffic-svc", status="200"}'
+        values: '0+1x15'
+      - series: 'http_requests_total{service="low-traffic-svc", status="500"}'
+        values: '0+1x15'
+      # Non-firing healthy high-traffic service: 99x200 + 1x500 per min => 500 req/5m, 1% ratio
+      - series: 'http_requests_total{service="healthy-svc", status="200"}'
+        values: '0+99x15'
+      - series: 'http_requests_total{service="healthy-svc", status="500"}'
+        values: '0+1x15'
+      # Non-firing zero-error service (no 5xx series present -> error_ratio_5m records 0)
+      - series: 'http_requests_total{service="zero-err-svc", status="200"}'
+        values: '0+20x15'
+    promql_expr_test:
+      - expr: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
+            value: 0
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: LowTrafficHighErrorBurst
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: LowTrafficHighErrorBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              tier: slo
+              service: api-gateway
+            exp_annotations:
+              summary: "Volume-gated HTTP 5xx error burst on api-gateway"
+              description: "Service api-gateway exceeded 5% HTTP 5xx error ratio with at least 30 requests and 3 errors over 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#lowtraffichigherrorburst"
+
+  # ---------------------------------------------------------------------------
+  # Test 2: HostCPUUsageHigh (> 90% for 5m) — Firing & Non-Firing
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Hot host: idle increases by only 3s per 60s => 95% busy (>90%)
+      - series: 'node_cpu_seconds_total{instance="vps-hot:9100", cpu="0", mode="idle"}'
+        values: '0+3x15'
+      # Healthy host: idle increases by 45s per 60s => 25% busy (<=90%)
+      - series: 'node_cpu_seconds_total{instance="vps-ok:9100", cpu="0", mode="idle"}'
+        values: '0+45x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HostCPUUsageHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HostCPUUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: vps-hot:9100
+            exp_annotations:
+              summary: "Host CPU utilization > 90% on vps-hot:9100"
+              description: "Sustained CPU utilization on vps-hot:9100 exceeded 90% for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostcpuusagehigh"
+
+  # ---------------------------------------------------------------------------
+  # Test 3: HostMemoryUsageHigh (> 85% for 5m) — Firing & Non-Firing
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # High memory host: 1 GiB avail / 10 GiB total => 90% used (>85%)
+      - series: 'node_memory_MemTotal_bytes{instance="vps-mem-high:9100"}'
+        values: '10000000000+0x15'
+      - series: 'node_memory_MemAvailable_bytes{instance="vps-mem-high:9100"}'
+        values: '1000000000+0x15'
+      # Healthy memory host: 5 GiB avail / 10 GiB total => 50% used (<=85%)
+      - series: 'node_memory_MemTotal_bytes{instance="vps-mem-ok:9100"}'
+        values: '10000000000+0x15'
+      - series: 'node_memory_MemAvailable_bytes{instance="vps-mem-ok:9100"}'
+        values: '5000000000+0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HostMemoryUsageHigh
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HostMemoryUsageHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: vps-mem-high:9100
+            exp_annotations:
+              summary: "Host memory utilization > 85% on vps-mem-high:9100"
+              description: "Available memory on vps-mem-high:9100 dropped below 15% (> 85% utilized) for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostmemoryusagehigh"
+
+  # ---------------------------------------------------------------------------
+  # Test 4: HostDiskUsageWarning (> 80%) & HostDiskUsageCritical (> 90%)
+  #         — Firing & Non-Firing across 3 hosts (50%, 85%, 95%)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Safe host: 50% used
+      - series: 'node_filesystem_size_bytes{instance="vps-disk-ok:9100", mountpoint="/", fstype="ext4"}'
+        values: '100000000000+0x15'
+      - series: 'node_filesystem_avail_bytes{instance="vps-disk-ok:9100", mountpoint="/", fstype="ext4"}'
+        values: '50000000000+0x15'
+      # Warning host: 85% used (>80%, <=90%)
+      - series: 'node_filesystem_size_bytes{instance="vps-disk-warn:9100", mountpoint="/", fstype="ext4"}'
+        values: '100000000000+0x15'
+      - series: 'node_filesystem_avail_bytes{instance="vps-disk-warn:9100", mountpoint="/", fstype="ext4"}'
+        values: '15000000000+0x15'
+      # Critical host: 95% used (>90%)
+      - series: 'node_filesystem_size_bytes{instance="vps-disk-crit:9100", mountpoint="/", fstype="ext4"}'
+        values: '100000000000+0x15'
+      - series: 'node_filesystem_avail_bytes{instance="vps-disk-crit:9100", mountpoint="/", fstype="ext4"}'
+        values: '5000000000+0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HostDiskUsageWarning
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HostDiskUsageWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: vps-disk-warn:9100
+              mountpoint: "/"
+              fstype: ext4
+            exp_annotations:
+              summary: "Host root filesystem usage > 80% on vps-disk-warn:9100"
+              description: "Root filesystem utilization on vps-disk-warn:9100 exceeded 80% for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagewarning"
+          - exp_labels:
+              severity: warning
+              instance: vps-disk-crit:9100
+              mountpoint: "/"
+              fstype: ext4
+            exp_annotations:
+              summary: "Host root filesystem usage > 80% on vps-disk-crit:9100"
+              description: "Root filesystem utilization on vps-disk-crit:9100 exceeded 80% for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagewarning"
+      - eval_time: 4m
+        alertname: HostDiskUsageCritical
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: HostDiskUsageCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              instance: vps-disk-crit:9100
+              mountpoint: "/"
+              fstype: ext4
+            exp_annotations:
+              summary: "Host root filesystem usage > 90% on vps-disk-crit:9100"
+              description: "Root filesystem utilization on vps-disk-crit:9100 exceeded 90% for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagecritical"
+
+  # ---------------------------------------------------------------------------
+  # Test 5: HostDiskWillFillIn14d (predict_linear <= 0 in 14d AND <35% free)
+  #         — Firing (draining rapidly) & Non-Firing (flat / stable disk)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Filling host: 100 GB disk, starts at 30 GB free (30% < 35%), drains 10 MB/min (~14.4 GB/day -> fills in ~2 days)
+      - series: 'node_filesystem_size_bytes{instance="vps-fill:9100", mountpoint="/", fstype="ext4"}'
+        values: '100000000000+0x400'
+      - series: 'node_filesystem_avail_bytes{instance="vps-fill:9100", mountpoint="/", fstype="ext4"}'
+        values: '30000000000-10000000x400'
+      # Stable host: 100 GB disk, flat 25 GB free (0 burn rate -> never fills)
+      - series: 'node_filesystem_size_bytes{instance="vps-flat:9100", mountpoint="/", fstype="ext4"}'
+        values: '100000000000+0x400'
+      - series: 'node_filesystem_avail_bytes{instance="vps-flat:9100", mountpoint="/", fstype="ext4"}'
+        values: '25000000000+0x400'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HostDiskWillFillIn14d
+        exp_alerts: []
+      - eval_time: 380m
+        alertname: HostDiskWillFillIn14d
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: vps-fill:9100
+              mountpoint: "/"
+              fstype: ext4
+            exp_annotations:
+              summary: "Host root filesystem predicted to fill within 14 days on vps-fill:9100"
+              description: "Based on the 6-hour consumption trend, root disk space on vps-fill:9100 is forecast to reach zero within 14 days."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskwillfillin14d"
+
+  # ---------------------------------------------------------------------------
+  # Test 6: GoGoroutineLeak (> 2000 for 5m) — Firing & Non-Firing
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'go_goroutines{job="app-service", instance="app-leak:8080"}'
+        values: '2500+0x10'
+      - series: 'go_goroutines{job="app-service", instance="app-ok:8080"}'
+        values: '180+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GoGoroutineLeak
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: GoGoroutineLeak
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: app-service
+              instance: app-leak:8080
+            exp_annotations:
+              summary: "Go goroutine count > 2000 on app-leak:8080"
+              description: "Active goroutines for app-service (app-leak:8080) exceeded 2000 for more than 5 minutes, indicating a potential goroutine leak."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#gogoroutineleak"
+
+  # ---------------------------------------------------------------------------
+  # Test 7: DBConnectionPoolSaturation (> 85% for 5m) — Firing & Non-Firing
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Saturated pool: 45 / 50 = 90% (>85%)
+      - series: 'db_pool_checked_out{service="order-service", pool="primary"}'
+        values: '45+0x10'
+      - series: 'db_pool_max_open{service="order-service", pool="primary"}'
+        values: '50+0x10'
+      # Healthy pool: 20 / 50 = 40% (<=85%)
+      - series: 'db_pool_checked_out{service="billing-service", pool="primary"}'
+        values: '20+0x10'
+      - series: 'db_pool_max_open{service="billing-service", pool="primary"}'
+        values: '50+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DBConnectionPoolSaturation
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DBConnectionPoolSaturation
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: order-service
+              pool: primary
+            exp_annotations:
+              summary: "Database connection pool > 85% saturated on order-service"
+              description: "Checked-out database connections for pool primary on order-service exceeded 85% of max open capacity for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbconnectionpoolsaturation"
+
+  # ---------------------------------------------------------------------------
+  # Test 8: DBStorageQuotaWarning (> 80% for 10m) & DBStorageQuotaCritical (> 90% for 5m)
+  #         — Firing & Non-Firing across 3 services (60%, 84%, 93%)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Safe service: 60% used
+      - series: 'db_storage_used_bytes{service="db-ok"}'
+        values: '6000000000+0x15'
+      - series: 'db_storage_quota_bytes{service="db-ok"}'
+        values: '10000000000+0x15'
+      # Warning service: 84% used
+      - series: 'db_storage_used_bytes{service="db-warn"}'
+        values: '8400000000+0x15'
+      - series: 'db_storage_quota_bytes{service="db-warn"}'
+        values: '10000000000+0x15'
+      # Critical service: 93% used
+      - series: 'db_storage_used_bytes{service="db-crit"}'
+        values: '9300000000+0x15'
+      - series: 'db_storage_quota_bytes{service="db-crit"}'
+        values: '10000000000+0x15'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: DBStorageQuotaCritical
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: DBStorageQuotaCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: db-crit
+            exp_annotations:
+              summary: "Database storage usage > 90% of quota on db-crit"
+              description: "Database storage usage for db-crit exceeded 90% of configured storage quota for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotacritical"
+      - eval_time: 9m
+        alertname: DBStorageQuotaWarning
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: DBStorageQuotaWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: db-warn
+            exp_annotations:
+              summary: "Database storage usage > 80% of quota on db-warn"
+              description: "Database storage usage for db-warn exceeded 80% of configured storage quota for more than 10 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotawarning"
+          - exp_labels:
+              severity: warning
+              service: db-crit
+            exp_annotations:
+              summary: "Database storage usage > 80% of quota on db-crit"
+              description: "Database storage usage for db-crit exceeded 80% of configured storage quota for more than 10 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotawarning"
+
+  # ---------------------------------------------------------------------------
+  # Test 9: CircuitBreakerOpen (app_circuit_breaker_state == 2 for 1m)
+  #         — Firing (state=2) & Non-Firing (state=0 Closed, state=1 Half-Open)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'app_circuit_breaker_state{service="payment-service", instance="payment-1:8080"}'
+        values: '2+0x5'
+      - series: 'app_circuit_breaker_state{job="demo-app", instance="demo-app:8080"}'
+        values: '2+0x5'
+      - series: 'app_circuit_breaker_state{service="catalog-service", instance="catalog-1:8080"}'
+        values: '1+0x5'
+      - series: 'app_circuit_breaker_state{service="user-service", instance="user-1:8080"}'
+        values: '0+0x5'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: CircuitBreakerOpen
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: CircuitBreakerOpen
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: payment-service
+              instance: payment-1:8080
+            exp_annotations:
+              summary: "Circuit breaker OPEN on payment-service"
+              description: "Outbound dependency circuit breaker on payment-service (payment-1:8080) has been in OPEN state (2) for more than 1 minute."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"
+          - exp_labels:
+              severity: critical
+              job: demo-app
+              instance: demo-app:8080
+            exp_annotations:
+              summary: "Circuit breaker OPEN on demo-app"
+              description: "Outbound dependency circuit breaker on demo-app (demo-app:8080) has been in OPEN state (2) for more than 1 minute."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"

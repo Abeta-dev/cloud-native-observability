@@ -1,0 +1,50 @@
+# Tempo Configuration — Single-Node Host-Loopback VPS Profile
+# Uses dedicated loopback OTLP ports (4320/4321) to avoid colliding with
+# OTel Collector (4317/4318) under network_mode: host.
+
+stream_over_http_enabled: true
+
+usage_report:
+  reporting_enabled: false
+
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 3200
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 9095
+
+memberlist:
+  bind_addr:
+    - 127.0.0.1
+  bind_port: 7946
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 127.0.0.1:4320
+        http:
+          endpoint: 127.0.0.1:4321
+
+ingester:
+  trace_idle_period: 10s
+  max_block_bytes: 1_000_000
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    compaction_window: 1h
+    max_block_bytes: 100_000_000
+    block_retention: 168h
+    compacted_block_retention: 1h
+
+storage:
+  trace:
+    backend: local
+    block:
+      bloom_filter_false_positive: 0.05
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks

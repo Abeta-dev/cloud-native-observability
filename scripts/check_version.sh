@@ -26,11 +26,11 @@ if [ -z "$README_HEADER_VER" ]; then
   exit 1
 fi
 
-echo "   - Expected Version: v0.5.2"
+echo "   - Expected Version: v0.6.0"
 echo "   - CHANGELOG.md:     v$CHANGELOG_VER"
 echo "   - README.md Header: v$README_HEADER_VER"
 
-EXPECTED_VER="0.5.2"
+EXPECTED_VER="0.6.0"
 
 if [ "$CHANGELOG_VER" != "$EXPECTED_VER" ]; then
   echo "❌ Error: CHANGELOG.md version (v$CHANGELOG_VER) does not match expected version (v$EXPECTED_VER)"
@@ -179,7 +179,7 @@ fi
 ALERT_FILES=()
 for af in deploy/terraform/modules/grafana_provisioning/alerts.tf \
           deploy/kubernetes/alerts/*.yaml \
-          deploy/docker-compose/prometheus/alerts.yml; do
+          deploy/docker-compose/prometheus/alerts*.yml; do
   [ -f "$af" ] && ALERT_FILES+=("$af")
 done
 
@@ -243,6 +243,42 @@ VALID_METRICS = {
     "outbox_events_processed_total",
     "outbox_dead_letter_total",
     "cdc_replication_lag_seconds",
+    # Go Runtime, Bounded Workers & Typed Cache Telemetry
+    "go_memstats_alloc_bytes",
+    "go_memstats_heap_inuse_bytes",
+    "go_memstats_sys_bytes",
+    "go_gc_duration_seconds",
+    "go_gc_duration_seconds_sum",
+    "go_gc_duration_seconds_count",
+    "go_goroutines",
+    "app_worker_queue_depth",
+    "app_cache_requests_total",
+    # Database Connection Pool, Storage Capacity & Object Storage Telemetry
+    "db_pool_checked_out",
+    "db_pool_max_open",
+    "db_query_duration_seconds_bucket",
+    "db_storage_used_bytes",
+    "db_storage_quota_bytes",
+    "object_storage_ops_total",
+    "object_storage_op_duration_seconds_bucket",
+    # Host VPS (node_exporter) & Reverse-Proxy Edge Telemetry
+    "node_cpu_seconds_total",
+    "node_memory_MemAvailable_bytes",
+    "node_memory_MemTotal_bytes",
+    "node_memory_Cached_bytes",
+    "node_memory_Buffers_bytes",
+    "node_filesystem_avail_bytes",
+    "node_filesystem_size_bytes",
+    "node_filefd_allocated",
+    "node_netstat_Tcp_CurrEstab",
+    "caddy_http_requests_total",
+    "caddy_http_request_duration_seconds_bucket",
+    "caddy_http_request_duration_seconds_count",
+    "caddy_reverse_proxy_upstreams_healthy",
+    # Volume-Gated Low-Traffic SLO Recording Rules
+    "job:http_requests:volume_5m",
+    "job:http_requests:errors_5m",
+    "job:http_requests:error_ratio_5m",
 }
 
 PROMQL_KEYWORDS = {
@@ -252,6 +288,7 @@ PROMQL_KEYWORDS = {
     "status", "app", "level", "mode", "device", "mountpoint", "fstype", "instance", "namespace",
     "phase", "container", "pod", "type", "refid", "round", "floor", "ceil", "abs", "changes",
     "resets", "deriv", "predict_linear",
+    "pool", "operation", "outcome", "server", "code", "cache", "dependency", "upstream",
 }
 
 errors = []

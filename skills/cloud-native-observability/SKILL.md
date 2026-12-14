@@ -1,16 +1,16 @@
 ---
 name: cloud-native-observability
-description: Umbrella router and operational blueprint for github.com/abeta-dev/cloud-native-observability (v0.5.2). Use when instrumenting Go services with OpenTelemetry, configuring OTel Collector + Prometheus + Grafana + Loki + Tempo, authoring Google SRE burn-rate SLO alerts, or deploying via ArgoCD and Terraform.
+description: Umbrella router and operational blueprint for github.com/abeta-dev/cloud-native-observability (v0.6.0). Use when instrumenting Go services with OpenTelemetry, configuring OTel Collector (with edge PII redaction) + Prometheus + Grafana + Loki + Tempo (local sandbox, single-node loopback VPS, or Kubernetes), authoring Google SRE burn-rate, HTTP resilience & runtime/host SLO alerts, or deploying via ArgoCD and Terraform.
 ---
 
-# `cloud-native-observability` Umbrella Skill (`v0.5.2`)
+# `cloud-native-observability` Umbrella Skill (`v0.6.0`)
 
-Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.5.2`, `Go 1.26.0`)
+Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.6.0`, `Go 1.26.0`)
 
 ## When to Use
 
 - Instrumenting Go services (built with `go-libs` and `go-app-kit`) to emit correlated OpenTelemetry traces, metrics, and structured JSON logs (`docs/INTEGRATION_GUIDE.md`)
-- Operating or modifying the local Docker Compose LGTM stack (`compose.yaml`, `deploy/docker-compose/docker-compose.yml`) or Kubernetes Helm/ArgoCD deployments (`deploy/kubernetes/`)
+- Operating or modifying the local Docker Compose LGTM stack (`compose.yaml`, `deploy/docker-compose/docker-compose.yml`), hardened single-node host-loopback VPS profile (`deploy/docker-compose/docker-compose.single-node.yml`, `docs/SINGLE_NODE_VPS_GUIDE.md`), or Kubernetes Helm/ArgoCD deployments (`deploy/kubernetes/`)
 - Authoring or auditing Prometheus recording rules, Google SRE multi-window burn-rate alerts, or Grafana dashboards
 - Validating cross-layer observability parity and security gates via `./scripts/check_secrets.sh` (TruffleHog + secret scanning gate), `./scripts/check_version.sh`, `./scripts/test_alerts.sh`, and `100.0%` statement coverage on `deploy/docker-compose/demo-app`
 

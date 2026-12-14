@@ -1,6 +1,7 @@
-.PHONY: all up down restart logs ps traffic lint clean help
+.PHONY: all up down up-single-node down-single-node restart logs ps traffic lint clean help
 
 COMPOSE_FILE := deploy/docker-compose/docker-compose.yml
+SINGLE_NODE_COMPOSE_FILE := deploy/docker-compose/docker-compose.single-node.yml
 
 all: help
 
@@ -20,6 +21,14 @@ up: ## Start the complete local LGTM + OTel platform
 down: ## Stop the local observability platform
 	@echo "Stopping observability platform..."
 	docker compose -f $(COMPOSE_FILE) down -v
+
+up-single-node: ## Start the single-node host-loopback VPS LGTM stack (~2 GiB budget)
+	@echo "Starting Single-Node Host-Loopback VPS Observability Stack (127.0.0.1 only)..."
+	docker compose -f $(SINGLE_NODE_COMPOSE_FILE) up -d
+
+down-single-node: ## Stop the single-node host-loopback VPS LGTM stack
+	@echo "Stopping Single-Node Host-Loopback VPS Observability Stack..."
+	docker compose -f $(SINGLE_NODE_COMPOSE_FILE) down
 
 restart: down up ## Restart the local platform
 
@@ -47,7 +56,7 @@ lint-terraform: ## Lint Terraform with TFLint and format check
 	@echo "Running TFLint..."
 	cd deploy/terraform && tflint --init && tflint --recursive
 
-check-release-readiness: ## Verify repository readiness before tagging a release (usage: make check-release-readiness TAG=v0.5.2)
+check-release-readiness: ## Verify repository readiness before tagging a release (usage: make check-release-readiness TAG=v0.6.0)
 	@./scripts/check_tag_readiness.sh $(TAG)
 
 clean: ## Remove temporary containers, networks, and volumes

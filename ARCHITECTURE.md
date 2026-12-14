@@ -99,7 +99,13 @@ All Kubernetes workloads in this repository are managed via the **App-of-Apps pa
 
 ---
 
-## 5. AI Agent Skills & Multi-Model Context Routing (`AGENTS.md` + `skills/`)
+## 5. Single-Node Host-Loopback VPS Topology
+
+For dedicated single-host Linux VPS (`linux/arm64` & `linux/amd64`) workloads, [`deploy/docker-compose/docker-compose.single-node.yml`](deploy/docker-compose/docker-compose.single-node.yml) deploys all 7 LGTM + OTel + `node-exporter` services strictly on `127.0.0.1` (`network_mode: host`, `2,112 MiB` / `~2.06 GiB` container memory cap, dropped Linux capabilities, and bounded local TSDB/Loki/Tempo retention). External Grafana access is fronted exclusively through a reverse proxy (`forward_auth` / `auth_request`) that strips client-supplied `X-WEBAUTH-*` headers before forwarding to loopback Grafana (`GF_AUTH_PROXY_WHITELIST=127.0.0.1,::1`). See [`docs/SINGLE_NODE_VPS_GUIDE.md`](docs/SINGLE_NODE_VPS_GUIDE.md) and [`docs/adr/0004-single-node-host-loopback-lgtm.md`](docs/adr/0004-single-node-host-loopback-lgtm.md).
+
+---
+
+## 6. AI Agent Skills & Multi-Model Context Routing (`AGENTS.md` + `skills/`)
 
 This repository provides vendor-neutral **Agent Skills (`SKILL.md`)** routed from [`AGENTS.md`](AGENTS.md) so AI agents load only the relevant operational context:
 - [`skills/cloud-native-observability/SKILL.md`](skills/cloud-native-observability/SKILL.md) — Umbrella router and truth-gate invariants

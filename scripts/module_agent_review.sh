@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Module Code-Owner Agent Automated PR Review & Verification Engine
-# Repository: github.com/abeta-dev/cloud-native-observability (v0.5.2)
+# Repository: github.com/abeta-dev/cloud-native-observability (v0.6.0)
 # Compatible with Bash 3.2+ (macOS default bash & Ubuntu CI runners)
 # ==============================================================================
 
@@ -221,15 +221,23 @@ def evaluate_domain_rules(agent_id):
         violations.append(f"check_secrets.sh failed:\n{sec_out}")
 
     if agent_id == "cno-otel-lgtm-stack":
-        otel_cfg = os.path.join(root_dir, "deploy/docker-compose/otel-collector/otel-collector-config.yml")
+        for rel_otel_cfg in [
+            "deploy/docker-compose/otel-collector/otel-collector-config.yml",
+            "deploy/docker-compose/single-node/otel-collector-config.yml",
+        ]:
+            otel_cfg = os.path.join(root_dir, rel_otel_cfg)
+            if not os.path.isfile(otel_cfg):
+                violations.append(f"Missing {rel_otel_cfg}")
+            else:
+                with open(otel_cfg, "r", encoding="utf-8") as f:
+                    content = f.read()
+                if "memory_limiter" not in content or "spanmetrics" not in content or "8889" not in content or "transform/pii_redaction" not in content:
+                    violations.append(f"{rel_otel_cfg} must include memory_limiter, transform/pii_redaction, spanmetrics, and :8889 exporter")
+                for m_proc in re.finditer(r"processors:\s*\[([^\]]+)\]", content):
+                    plist = [p.strip() for p in m_proc.group(1).split(",") if p.strip()]
+                    if plist and (plist[0] != "memory_limiter" or plist[-1] != "batch"):
+                        violations.append(f"{rel_otel_cfg} pipeline processors must start with memory_limiter and end with batch (got {plist})")
         loki_cfg = os.path.join(root_dir, "deploy/docker-compose/loki/loki-config.yml")
-        if not os.path.isfile(otel_cfg):
-            violations.append("Missing deploy/docker-compose/otel-collector/otel-collector-config.yml")
-        else:
-            with open(otel_cfg, "r", encoding="utf-8") as f:
-                content = f.read()
-            if "memory_limiter" not in content or "spanmetrics" not in content or "8889" not in content or "transform/pii_redaction" not in content:
-                violations.append("OTel Collector config must include memory_limiter, transform/pii_redaction, spanmetrics, and :8889 exporter")
         if not os.path.isfile(loki_cfg):
             violations.append("Missing deploy/docker-compose/loki/loki-config.yml")
         else:
@@ -395,11 +403,14 @@ else:
 
     # Execute impeccable detect --json docs/index.html when available
     impeccable_cmd = None
+    env_impeccable = os.environ.get("IMPECCABLE_BIN", "").strip()
     local_impeccable = os.path.expanduser("~/.gemini/config/skills/impeccable/scripts/impeccable")
-    if os.path.isfile(local_impeccable) and os.access(local_impeccable, os.X_OK):
-        impeccable_cmd = [local_impeccable, "detect", "--json", "docs/index.html"]
+    if env_impeccable and os.path.isfile(env_impeccable) and os.access(env_impeccable, os.X_OK):
+        impeccable_cmd = [env_impeccable, "detect", "--json", "docs/index.html"]
     elif shutil.which("impeccable"):
         impeccable_cmd = ["impeccable", "detect", "--json", "docs/index.html"]
+    elif os.path.isfile(local_impeccable) and os.access(local_impeccable, os.X_OK):
+        impeccable_cmd = [local_impeccable, "detect", "--json", "docs/index.html"]
     elif shutil.which("npx"):
         impeccable_cmd = ["npx", "--yes", "@pbakaus/impeccable", "detect", "--json", "docs/index.html"]
 
@@ -618,7 +629,7 @@ md_lines = [
     "<!-- abeta-module-agent-review -->",
     f"## 🤖 Module Code-Owner Agent Review — {verdict_banner}",
     "",
-    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.5.2')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
+    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.6.0')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
     "",
     "### 📊 Module Code-Owner Agent Sign-Off Matrix",
     "",

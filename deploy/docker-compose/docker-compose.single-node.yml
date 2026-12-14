@@ -1,0 +1,266 @@
+# Single-Node Host-Loopback VPS LGTM + OpenTelemetry Observability Stack
+# Multi-architecture profile (linux/arm64 & linux/amd64) sized for a single VPS
+# with tight container memory budgets (2,112 MiB / ~2.06 GiB total hard limit).
+#
+# SECURITY MODEL:
+#   - Every container runs with `network_mode: host` and binds strictly to
+#     127.0.0.1 (loopback-only), exposing zero public telemetry ports.
+#   - Prometheus scrapes loopback application /metrics, node-exporter, and
+#     reverse-proxy admin metrics without opening host firewall rules.
+#   - External access to Grafana MUST pass through a reverse proxy (Caddy/NGINX)
+#     that strips client-supplied `X-WEBAUTH-*` headers and enforces
+#     `forward_auth` SSO before proxying to `http://127.0.0.1:3000/obs/`.
+#
+# See docs/SINGLE_NODE_VPS_GUIDE.md and docs/adr/0004-single-node-host-loopback-lgtm.md.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # 1. OpenTelemetry Collector - Loopback OTLP Gateway (256 MiB cap)
+  # Listens strictly on 127.0.0.1:{4317,4318,8888,8889,13133}.
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.98.0
+    container_name: cno-single-node-otel-collector
+    network_mode: host
+    volumes:
+      - ./single-node/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
+    command:
+      - "--config=/etc/otelcol-contrib/config.yaml"
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256m
+    depends_on:
+      tempo:
+        condition: service_started
+      loki:
+        condition: service_started
+      prometheus:
+        condition: service_healthy
+
+  # 2. Prometheus - Metrics Scrape, TSDB (15d / 2GB cap) & Alert Evaluation (512 MiB cap)
+  # Listens strictly on 127.0.0.1:9090.
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: cno-single-node-prometheus
+    network_mode: host
+    volumes:
+      - ./single-node/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
+      - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
+      - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
+      - cno-single-node-prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.listen-address=127.0.0.1:9090"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+      - "--storage.tsdb.retention.size=2GB"
+      - "--web.enable-lifecycle"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # 3. Loki - Centralized Structured Log Store (TSDB v13, 14d retention, 384 MiB cap)
+  # Listens strictly on 127.0.0.1:{3100,9096}; verify via http://127.0.0.1:3100/ready.
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: cno-single-node-loki
+    network_mode: host
+    volumes:
+      - ./single-node/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - cno-single-node-loki-data:/loki
+    command:
+      - "-config.file=/etc/loki/local-config.yaml"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384m
+
+  # 4. Tempo - Distributed Trace Store (7d retention, 384 MiB cap)
+  # Listens strictly on 127.0.0.1:{3200,4320,4321,9095}; verify via http://127.0.0.1:3200/ready.
+  tempo:
+    image: grafana/tempo:2.4.1
+    container_name: cno-single-node-tempo
+    network_mode: host
+    volumes:
+      - ./single-node/tempo-config.yml:/etc/tempo.yaml:ro
+      - cno-single-node-tempo-data:/var/tempo
+    command:
+      - "-config.file=/etc/tempo.yaml"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.75"
+          memory: 384m
+
+  # 5. Alertmanager - Alert Deduplication, Inhibition & Routing (128 MiB cap)
+  # Listens strictly on 127.0.0.1:9093 (cluster gossip disabled on single-node host).
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: cno-single-node-alertmanager
+    network_mode: host
+    volumes:
+      - ../kubernetes/alerts/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
+      - ./alertmanager/secrets:/etc/alertmanager/secrets/alertmanager-secrets:ro
+      - cno-single-node-alertmanager-data:/alertmanager
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--web.listen-address=127.0.0.1:9093"
+      - "--cluster.listen-address="
+      - "--storage.path=/alertmanager"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9093/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # 6. Grafana - Subpath Auth-Proxy UI behind Reverse-Proxy forward_auth (384 MiB cap)
+  # Listens strictly on 127.0.0.1:3000 with static login & basic auth disabled.
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: cno-single-node-grafana
+    network_mode: host
+    environment:
+      - GF_SERVER_HTTP_ADDR=127.0.0.1
+      - GF_SERVER_HTTP_PORT=3000
+      - GF_SERVER_DOMAIN=${GRAFANA_DOMAIN:-obs.example.com}
+      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-https://obs.example.com/obs/}
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_AUTH_PROXY_ENABLED=true
+      - GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER
+      - GF_AUTH_PROXY_HEADER_PROPERTY=username
+      - GF_AUTH_PROXY_AUTO_SIGN_UP=true
+      - GF_AUTH_PROXY_WHITELIST=127.0.0.1,::1
+      - GF_AUTH_PROXY_HEADERS=Email:X-WEBAUTH-EMAIL Role:X-WEBAUTH-ROLE
+      - GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false
+      - GF_AUTH_DISABLE_LOGIN_FORM=true
+      - GF_AUTH_BASIC_ENABLED=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer
+      - GF_SECURITY_COOKIE_SECURE=true
+      - GF_SECURITY_COOKIE_SAMESITE=lax
+      - GF_SECURITY_ALLOW_EMBEDDING=false
+      - GF_SECURITY_DISABLE_GRAVATAR=true
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+      - GF_ANALYTICS_CHECK_FOR_UPDATES=false
+      - GF_NEWS_NEWS_FEED_ENABLED=false
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/platform-overview.json
+    volumes:
+      - cno-single-node-grafana-data:/var/lib/grafana
+      - ./single-node/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/obs/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      prometheus:
+        condition: service_healthy
+      loki:
+        condition: service_started
+      tempo:
+        condition: service_started
+
+  # 7. Node Exporter - Host VPS CPU, RAM, Disk, FD & Network Metrics (64 MiB cap)
+  # Listens strictly on 127.0.0.1:9100 with read-only host filesystem mounts.
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: cno-single-node-node-exporter
+    network_mode: host
+    pid: host
+    command:
+      - "--web.listen-address=127.0.0.1:9100"
+      - "--path.rootfs=/host"
+      - "--path.procfs=/host/proc"
+      - "--path.sysfs=/host/sys"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|run|var/lib/docker|var/lib/containerd|snap)($|/)"
+      - "--collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|tmpfs)$"
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64m
+
+volumes:
+  cno-single-node-prometheus-data:
+  cno-single-node-loki-data:
+  cno-single-node-tempo-data:
+  cno-single-node-alertmanager-data:
+  cno-single-node-grafana-data:
