@@ -92,7 +92,9 @@ jobs:
         run: |
           if command -v promtool >/dev/null 2>&1; then
             echo "Validating Docker Compose Prometheus alert rules..."
-            promtool check rules deploy/docker-compose/prometheus/alerts.yml
+            for rule_file in deploy/docker-compose/prometheus/alerts*.yml; do
+              promtool check rules "${rule_file}"
+            done
             echo "Validating Kubernetes PrometheusRule alerts (slo-alerts)..."
             sed -n '/^spec:/,$p' deploy/kubernetes/alerts/slo-alerts.yaml | sed '1d' | sed 's/^  //' | promtool check rules /dev/stdin
             echo "Validating Kubernetes PrometheusRule alerts (k8s-node-alerts)..."
@@ -180,6 +182,7 @@ jobs:
       - name: Validate Docker Compose Configuration
         run: |
           docker compose -f deploy/docker-compose/docker-compose.yml config --quiet
+          docker compose -f deploy/docker-compose/docker-compose.single-node.yml config --quiet
 
       - name: Lint YAML & Kubernetes Manifests
         run: |

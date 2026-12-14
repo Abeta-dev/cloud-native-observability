@@ -41,27 +41,27 @@ Running the default local developer sandbox (`deploy/docker-compose/docker-compo
 
 Every container uses `network_mode: host` and explicitly binds to `127.0.0.1`:
 - **OTel Collector**: `127.0.0.1:{4317,4318,8888,8889,13133}` (`memory_limiter` capped at `192 MiB` inside a `256 MiB` container limit).
-- **Tempo**: `127.0.0.1:{3200,4320,4321,9095}` — OTLP receivers relocated from `4317/4318` to `4320/4321` to prevent port collisions with OTel Collector on the shared host loopback interface.
-- **Loki**: `127.0.0.1:{3100,9096}` with TSDB `v13`, structured metadata enabled, and `336h` (14d) compactor retention.
+- **Tempo**: `127.0.0.1:{3200,4320,4321,9095}` (`memberlist` pinned to `127.0.0.1:7946`, `usage_report.reporting_enabled: false`) — OTLP receivers relocated from `4317/4318` to `4320/4321` to prevent port collisions with OTel Collector on the shared host loopback interface.
+- **Loki**: `127.0.0.1:{3100,9096}` (`memberlist` pinned to `127.0.0.1:7947`, `analytics.reporting_enabled: false`) with TSDB `v13`, structured metadata enabled, and `336h` (14d) compactor retention.
 - **Prometheus**: `127.0.0.1:9090` with `15d` time retention and `2GB` TSDB size ceiling.
 - **Alertmanager**: `127.0.0.1:9093` with `--cluster.listen-address=` (disabling unnecessary HA gossip socket on single-node hosts).
 - **Grafana**: `127.0.0.1:3000` serving subpath `/obs/`.
 - **Node Exporter**: `127.0.0.1:9100` with read-only host mounts (`/:/host:ro,rslave`) and `pid: host`.
 
-### 2. Bounded 2,112 MiB (~2.06 GiB) Container Memory Budget
+### 2. Bounded 2,112 MiB (~2.06 GiB) Container Memory Budget & Least-Privilege Hardening
 
-Each container sets `deploy.resources.limits.memory`:
-- `prometheus`: `512m`
-- `loki`: `384m`
-- `tempo`: `384m`
-- `grafana`: `384m`
-- `otel-collector`: `256m`
-- `alertmanager`: `128m`
-- `node-exporter`: `64m`
+Each container drops all Linux capabilities (`cap_drop: ["ALL"]`), sets `security_opt: ["no-new-privileges:true"]` (plus `read_only: true` on stateless `otel-collector` and `node-exporter`), and enforces explicit CPU and memory caps under `deploy.resources.limits`:
+- `prometheus`: `1.00` CPU / `512m`
+- `loki`: `0.75` CPU / `384m`
+- `tempo`: `0.75` CPU / `384m`
+- `grafana`: `0.50` CPU / `384m`
+- `otel-collector`: `0.50` CPU / `256m`
+- `alertmanager`: `0.25` CPU / `128m`
+- `node-exporter`: `0.25` CPU / `64m`
 
 ### 3. Reverse-Proxy `forward_auth` Grafana Auth-Proxy SSO
 
-Grafana disables all built-in authentication (`GF_AUTH_DISABLE_LOGIN_FORM=true`, `GF_AUTH_BASIC_ENABLED=false`, `GF_AUTH_ANONYMOUS_ENABLED=false`, `GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false`) and enables Auth-Proxy (`GF_AUTH_PROXY_ENABLED=true`, `GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER`, `GF_AUTH_PROXY_HEADERS=Email:X-WEBAUTH-EMAIL Role:X-WEBAUTH-ROLE`). Operators MUST configure the fronting reverse proxy (Caddy/NGINX) to strip all client-supplied `X-WEBAUTH-*` headers before calling `forward_auth`.
+Grafana disables all built-in authentication (`GF_AUTH_DISABLE_LOGIN_FORM=true`, `GF_AUTH_BASIC_ENABLED=false`, `GF_AUTH_ANONYMOUS_ENABLED=false`, `GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false`) and enables Auth-Proxy restricted strictly to loopback peers (`GF_AUTH_PROXY_ENABLED=true`, `GF_AUTH_PROXY_WHITELIST=127.0.0.1,::1`, `GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER`, `GF_AUTH_PROXY_HEADER_PROPERTY=username`, `GF_AUTH_PROXY_HEADERS=Email:X-WEBAUTH-EMAIL Role:X-WEBAUTH-ROLE`). Operators MUST configure the fronting reverse proxy (Caddy/NGINX) to strip all client-supplied `X-WEBAUTH-*` headers before calling `forward_auth`.
 
 ## Consequences
 

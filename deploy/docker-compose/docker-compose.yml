@@ -122,7 +122,7 @@ services:
       - "9093:9093"
     volumes:
       - ../kubernetes/alerts/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
-      - ./alertmanager/secrets:/etc/alertmanager/secrets:ro
+      - ./alertmanager/secrets:/etc/alertmanager/secrets/alertmanager-secrets:ro
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"

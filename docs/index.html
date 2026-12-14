@@ -897,7 +897,7 @@
       <div class="container">
         <h1>Cloud-Native Observability Platform</h1>
         <p>
-          Unified LGTM (Loki, Grafana, Tempo, Prometheus/Thanos) and OpenTelemetry reference architecture for <code>github.com/abeta-dev/cloud-native-observability</code> with automated cross-layer PromQL AST verification, Google SRE multi-window burn-rate alerting, and GitOps blueprints.
+          Unified LGTM (Loki, Grafana, Tempo, Prometheus/Thanos) and OpenTelemetry reference architecture for <code>github.com/abeta-dev/cloud-native-observability</code> with a hardened single-node host-loopback VPS profile, 9 pre-provisioned Grafana dashboards, automated cross-layer PromQL AST verification, Google SRE multi-window &amp; volume-gated burn-rate alerting, and GitOps blueprints.
         </p>
 
         <div class="status-badges" role="list" aria-label="Platform release and verification status">
@@ -1000,7 +1000,7 @@
         <div class="section-header">
           <h2 class="section-title">LGTM Platform Matrix</h2>
           <p class="section-desc">
-            Engineered for production resilience across local Docker Compose sandboxes, Kubernetes Helm/ArgoCD clusters, and AWS EKS via Terraform.
+            Engineered for production resilience across local Docker Compose sandboxes, hardened single-node host-loopback VPS deployments (~2.06 GiB cap), Kubernetes Helm/ArgoCD clusters, and AWS EKS via Terraform.
           </p>
         </div>
 
@@ -1027,9 +1027,9 @@
             </div>
             <p>Production dashboard visualization engine with pre-provisioned data sources and single-pane-of-glass operational telemetry.</p>
             <ul class="feature-list">
-              <li>Pre-built Platform Overview &amp; Microservice APM dashboards</li>
+              <li>9 pre-provisioned dashboards (Golden Signals, APM, Runtime/Cache, DB Pool/Storage, VPS Host/Edge, RUM, Outbox/CDC)</li>
               <li>Automatic drill-down from metrics to Tempo trace spans</li>
-              <li>AST-verified alert rule queries &amp; unified alert panel</li>
+              <li>AST-verified alert rules &amp; reverse-proxy Auth-Proxy SSO profile</li>
             </ul>
           </div>
 
@@ -1056,8 +1056,8 @@
             <p>High-reliability metric TSDB with Thanos sidecar/store/querier integration for long-term historical retention and multi-cluster deduplication.</p>
             <ul class="feature-list">
               <li>Precomputed recording rules for rolling 5m/30m/1h/6h/3d error rates</li>
-              <li>Google SRE Multi-Burn-Rate alerting engine</li>
-              <li>100% unit-tested alert definitions via Promtool</li>
+              <li>Google SRE Multi-Burn-Rate &amp; volume-gated low-traffic SLO alerting</li>
+              <li>100% unit-tested alert definitions (SLO, RUM, Outbox/CDC, Host/Runtime) via Promtool</li>
             </ul>
           </div>
 

@@ -273,6 +273,7 @@ VALID_METRICS = {
     "node_netstat_Tcp_CurrEstab",
     "caddy_http_requests_total",
     "caddy_http_request_duration_seconds_bucket",
+    "caddy_http_request_duration_seconds_count",
     "caddy_reverse_proxy_upstreams_healthy",
     # Volume-Gated Low-Traffic SLO Recording Rules
     "job:http_requests:volume_5m",

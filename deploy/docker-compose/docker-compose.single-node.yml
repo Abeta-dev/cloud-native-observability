@@ -31,10 +31,16 @@ services:
     command:
       - "--config=/etc/otelcol-contrib/config.yaml"
     restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.50"
           memory: 256m
     depends_on:
       tempo:
@@ -65,10 +71,15 @@ services:
       - "--storage.tsdb.retention.size=2GB"
       - "--web.enable-lifecycle"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "1.00"
           memory: 512m
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9090/-/healthy || exit 1"]
@@ -89,10 +100,15 @@ services:
     command:
       - "-config.file=/etc/loki/local-config.yaml"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.75"
           memory: 384m
 
   # 4. Tempo - Distributed Trace Store (7d retention, 384 MiB cap)
@@ -107,10 +123,15 @@ services:
     command:
       - "-config.file=/etc/tempo.yaml"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.75"
           memory: 384m
 
   # 5. Alertmanager - Alert Deduplication, Inhibition & Routing (128 MiB cap)
@@ -121,7 +142,7 @@ services:
     network_mode: host
     volumes:
       - ../kubernetes/alerts/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
-      - ./alertmanager/secrets:/etc/alertmanager/secrets:ro
+      - ./alertmanager/secrets:/etc/alertmanager/secrets/alertmanager-secrets:ro
       - cno-single-node-alertmanager-data:/alertmanager
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
@@ -129,10 +150,15 @@ services:
       - "--cluster.listen-address="
       - "--storage.path=/alertmanager"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.25"
           memory: 128m
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:9093/-/healthy || exit 1"]
@@ -155,8 +181,9 @@ services:
       - GF_SERVER_SERVE_FROM_SUB_PATH=true
       - GF_AUTH_PROXY_ENABLED=true
       - GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER
-      - GF_AUTH_PROXY_HEADER_PROPERTY=email
+      - GF_AUTH_PROXY_HEADER_PROPERTY=username
       - GF_AUTH_PROXY_AUTO_SIGN_UP=true
+      - GF_AUTH_PROXY_WHITELIST=127.0.0.1,::1
       - GF_AUTH_PROXY_HEADERS=Email:X-WEBAUTH-EMAIL Role:X-WEBAUTH-ROLE
       - GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false
       - GF_AUTH_DISABLE_LOGIN_FORM=true
@@ -178,10 +205,15 @@ services:
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.50"
           memory: 384m
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/obs/api/health || exit 1"]
@@ -214,10 +246,16 @@ services:
     volumes:
       - /:/host:ro,rslave
     restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     logging: *default-logging
     deploy:
       resources:
         limits:
+          cpus: "0.25"
           memory: 64m
 
 volumes:

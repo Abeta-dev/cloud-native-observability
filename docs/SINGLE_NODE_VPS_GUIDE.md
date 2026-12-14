@@ -9,7 +9,7 @@ Production-hardened deployment blueprint for running the full **OpenTelemetry + 
 
 ## 1. Architecture & Container Memory Budget
 
-Every service runs with `network_mode: host` and binds exclusively to `127.0.0.1`. Zero telemetry ports are published on public interfaces (`0.0.0.0`), and each container has an explicit memory ceiling (`deploy.resources.limits.memory`) to protect co-located application workloads from OOM contention.
+Every service runs with `network_mode: host` and binds exclusively to `127.0.0.1`. Zero telemetry ports are published on public interfaces (`0.0.0.0`), every container drops all Linux capabilities (`cap_drop: ["ALL"]`, `no-new-privileges:true`), disables phone-home usage reporting (Loki, Tempo, Grafana), pins internal gossip (`memberlist`) to `127.0.0.1`, and enforces explicit CPU & memory ceilings (`deploy.resources.limits`) to protect co-located application workloads from resource contention.
 
 | Service | Multi-Arch Image (`arm64` / `amd64`) | Loopback Binding (`127.0.0.1`) | Retention / Storage Cap | Hard Memory Cap |
 | :--- | :--- | :--- | :--- | :---: |
@@ -31,10 +31,11 @@ Because all 7 containers share the host loopback namespace, Tempo's OTLP receive
 ## 2. Security Model: Loopback-Only + Reverse-Proxy `forward_auth` SSO
 
 1. **Zero Public Telemetry Ports**: Prometheus (`:9090`), Loki (`:3100`), Tempo (`:3200`), Alertmanager (`:9093`), OTel Collector (`:4317`/`:4318`/`:8889`), Node Exporter (`:9100`), reverse-proxy metrics (`:2019`), and Grafana (`:3000`) bind strictly to `127.0.0.1`. Host firewall rules only permit inbound `80`/`443` to the edge reverse proxy.
-2. **Zero Static Grafana Passwords**: Grafana runs with Auth-Proxy SSO enabled and all local login paths disabled:
+2. **Zero Static Grafana Passwords**: Grafana runs with Auth-Proxy SSO enabled, strict loopback peer whitelisting, and all local login paths disabled:
    - `GF_AUTH_PROXY_ENABLED=true`
    - `GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER`
-   - `GF_AUTH_PROXY_HEADER_PROPERTY=email`
+   - `GF_AUTH_PROXY_HEADER_PROPERTY=username`
+   - `GF_AUTH_PROXY_WHITELIST=127.0.0.1,::1`
    - `GF_AUTH_PROXY_HEADERS=Email:X-WEBAUTH-EMAIL Role:X-WEBAUTH-ROLE`
    - `GF_AUTH_PROXY_ENABLE_LOGIN_TOKEN=false`
    - `GF_AUTH_DISABLE_LOGIN_FORM=true`
@@ -45,8 +46,16 @@ Because all 7 containers share the host loopback namespace, Tempo's OTLP receive
 ### Reverse-Proxy Example: Caddy `forward_auth`
 
 ```caddyfile
+{
+    # Expose Caddy admin/Prometheus metrics strictly on loopback (scraped by Prometheus edge-proxy job)
+    admin 127.0.0.1:2019
+    metrics
+}
+
 obs.example.com {
-    handle /obs* {
+    redir /obs /obs/ permanent
+
+    handle /obs/* {
         # 1. Strip any client-supplied Grafana Auth-Proxy headers BEFORE auth verification
         request_header -X-WEBAUTH-USER
         request_header -X-WEBAUTH-EMAIL
@@ -59,9 +68,8 @@ obs.example.com {
         }
 
         # 3. Proxy authenticated traffic to loopback-only Grafana serving /obs/
-        reverse_proxy http://127.0.0.1:3000 {
-            header_up Host {upstream_hostport}
-        }
+        # Caddy preserves the original Host header by default (required for Grafana Live Origin checks)
+        reverse_proxy http://127.0.0.1:3000
     }
 }
 ```
@@ -69,6 +77,10 @@ obs.example.com {
 ### Reverse-Proxy Example: NGINX `auth_request`
 
 ```nginx
+location = /obs {
+    return 301 /obs/;
+}
+
 location /obs/ {
     # 1. Explicitly clear any client-supplied Auth-Proxy headers
     proxy_set_header X-WEBAUTH-USER "";
@@ -81,12 +93,16 @@ location /obs/ {
     auth_request_set $auth_email $upstream_http_x_webauth_email;
     auth_request_set $auth_role  $upstream_http_x_webauth_role;
 
-    # 3. Forward verified identity headers to loopback Grafana
-    proxy_set_header X-WEBAUTH-USER  $auth_user;
-    proxy_set_header X-WEBAUTH-EMAIL $auth_email;
-    proxy_set_header X-WEBAUTH-ROLE  $auth_role;
-    proxy_set_header Host            $host;
-    proxy_pass http://127.0.0.1:3000/obs/;
+    # 3. Forward verified identity headers and WebSocket upgrades to loopback Grafana
+    proxy_http_version 1.1;
+    proxy_set_header X-WEBAUTH-USER    $auth_user;
+    proxy_set_header X-WEBAUTH-EMAIL   $auth_email;
+    proxy_set_header X-WEBAUTH-ROLE    $auth_role;
+    proxy_set_header Host              $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade           $http_upgrade;
+    proxy_set_header Connection        $http_connection;
+    proxy_pass http://127.0.0.1:3000;
 }
 
 location = /_auth_verify {

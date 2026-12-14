@@ -118,7 +118,8 @@ To eliminate low-traffic false positives without sacrificing detection speed dur
 # Precomputed 5m recording rules (group: slo.low_traffic_guard)
 # - job:http_requests:volume_5m      = sum by (service) (increase(http_requests_total[5m]))
 # - job:http_requests:errors_5m      = sum by (service) (increase(http_requests_total{status=~"5.."}[5m]))
-# - job:http_requests:error_ratio_5m = sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+# - job:http_requests:error_ratio_5m = (sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+#                                       or (0 * sum by (service) (rate(http_requests_total[5m]))))
 #                                      / (sum by (service) (rate(http_requests_total[5m])) > 0)
 
 # Volume-gated alert (LowTrafficHighErrorBurst)

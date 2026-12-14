@@ -44,7 +44,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(go_memstats_alloc_bytes)",
+          "expr": "max(go_memstats_alloc_bytes)",
           "instant": true,
           "refId": "A"
         }
@@ -122,7 +122,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "((sum(rate(app_cache_hits_total[5m])) / (sum(rate(app_cache_requests_total[5m])) > 0)) * 100) or vector(100)",
+          "expr": "((sum(rate(app_cache_hits_total[5m])) or vector(0)) / (sum(rate(app_cache_requests_total[5m])) > 0)) * 100",
           "instant": true,
           "refId": "A"
         }
@@ -169,7 +169,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "max(app_circuit_breaker_state) or vector(0)",
+          "expr": "max(app_circuit_breaker_state)",
           "instant": true,
           "refId": "A"
         }
@@ -229,7 +229,16 @@
           "custom": { "drawStyle": "line", "lineInterpolation": "smooth" },
           "unit": "s"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byFrameRefID", "options": "C" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "GC Cycles/s" },
+              { "id": "unit", "value": "ops" }
+            ]
+          }
+        ]
       },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
       "id": 8,
@@ -281,7 +290,15 @@
           },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byFrameRefID", "options": "B" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "Queue Depth" }
+            ]
+          }
+        ]
       },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 15 },
       "id": 10,

@@ -4,11 +4,19 @@
 
 stream_over_http_enabled: true
 
+usage_report:
+  reporting_enabled: false
+
 server:
   http_listen_address: 127.0.0.1
   http_listen_port: 3200
   grpc_listen_address: 127.0.0.1
   grpc_listen_port: 9095
+
+memberlist:
+  bind_addr:
+    - 127.0.0.1
+  bind_port: 7946
 
 distributor:
   receivers:

@@ -26,6 +26,15 @@ tests:
         values: '0+99x15'
       - series: 'http_requests_total{service="healthy-svc", status="500"}'
         values: '0+1x15'
+      # Non-firing zero-error service (no 5xx series present -> error_ratio_5m records 0)
+      - series: 'http_requests_total{service="zero-err-svc", status="200"}'
+        values: '0+20x15'
+    promql_expr_test:
+      - expr: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
+            value: 0
     alert_rule_test:
       - eval_time: 1m
         alertname: LowTrafficHighErrorBurst
@@ -313,6 +322,8 @@ tests:
     input_series:
       - series: 'app_circuit_breaker_state{service="payment-service", instance="payment-1:8080"}'
         values: '2+0x5'
+      - series: 'app_circuit_breaker_state{job="demo-app", instance="demo-app:8080"}'
+        values: '2+0x5'
       - series: 'app_circuit_breaker_state{service="catalog-service", instance="catalog-1:8080"}'
         values: '1+0x5'
       - series: 'app_circuit_breaker_state{service="user-service", instance="user-1:8080"}'
@@ -331,4 +342,12 @@ tests:
             exp_annotations:
               summary: "Circuit breaker OPEN on payment-service"
               description: "Outbound dependency circuit breaker on payment-service (payment-1:8080) has been in OPEN state (2) for more than 1 minute."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"
+          - exp_labels:
+              severity: critical
+              job: demo-app
+              instance: demo-app:8080
+            exp_annotations:
+              summary: "Circuit breaker OPEN on demo-app"
+              description: "Outbound dependency circuit breaker on demo-app (demo-app:8080) has been in OPEN state (2) for more than 1 minute."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"

@@ -44,7 +44,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+          "expr": "max(100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100))",
           "instant": true,
           "refId": "A"
         }
@@ -82,7 +82,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "100 * (1 - (node_memory_MemAvailable_bytes / (node_memory_MemTotal_bytes > 0)))",
+          "expr": "max(100 * (1 - (node_memory_MemAvailable_bytes / (node_memory_MemTotal_bytes > 0))))",
           "instant": true,
           "refId": "A"
         }
@@ -237,7 +237,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "min(caddy_reverse_proxy_upstreams_healthy) or vector(1)",
+          "expr": "min(caddy_reverse_proxy_upstreams_healthy)",
           "instant": true,
           "refId": "A"
         }
@@ -361,7 +361,15 @@
           "custom": { "drawStyle": "line", "lineInterpolation": "smooth" },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byFrameRefID", "options": "B" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisLabel", "value": "TCP Established" }
+            ]
+          }
+        ]
       },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 15 },
       "id": 12,
@@ -417,13 +425,13 @@
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(caddy_http_requests_total{code=~\"4..\"}[5m])) by (server)",
+          "expr": "sum(rate(caddy_http_request_duration_seconds_count{code=~\"4..\"}[5m])) by (server)",
           "legendFormat": "{{server}} 4xx RPS",
           "refId": "B"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(caddy_http_requests_total{code=~\"5..\"}[5m])) by (server)",
+          "expr": "sum(rate(caddy_http_request_duration_seconds_count{code=~\"5..\"}[5m])) by (server)",
           "legendFormat": "{{server}} 5xx RPS",
           "refId": "C"
         }

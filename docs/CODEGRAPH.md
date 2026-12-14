@@ -75,7 +75,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | `outbox-cdc-health.json` | `outbox_pending_events`, `outbox_events_processed_total`, `outbox_dead_letter_total`, `cdc_replication_lag_seconds` |
 | `go-runtime-workers-cache.json` | `go_memstats_alloc_bytes`, `go_memstats_heap_inuse_bytes`, `go_memstats_sys_bytes`, `go_gc_duration_seconds`, `go_gc_duration_seconds_sum`, `go_gc_duration_seconds_count`, `go_goroutines`, `app_worker_queue_depth`, `app_cache_hits_total`, `app_cache_requests_total`, `app_circuit_breaker_state` |
 | `database-pool-storage.json` | `db_pool_checked_out`, `db_pool_max_open`, `db_query_duration_seconds_bucket`, `db_storage_used_bytes`, `db_storage_quota_bytes`, `object_storage_ops_total`, `object_storage_op_duration_seconds_bucket` |
-| `vps-host-edge-proxy.json` | `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes`, `node_memory_Cached_bytes`, `node_memory_Buffers_bytes`, `node_filesystem_avail_bytes`, `node_filesystem_size_bytes`, `node_filefd_allocated`, `node_netstat_Tcp_CurrEstab`, `caddy_http_requests_total`, `caddy_http_request_duration_seconds_bucket`, `caddy_reverse_proxy_upstreams_healthy` |
+| `vps-host-edge-proxy.json` | `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes`, `node_memory_Cached_bytes`, `node_memory_Buffers_bytes`, `node_filesystem_avail_bytes`, `node_filesystem_size_bytes`, `node_filefd_allocated`, `node_netstat_Tcp_CurrEstab`, `caddy_http_requests_total`, `caddy_http_request_duration_seconds_bucket`, `caddy_http_request_duration_seconds_count`, `caddy_reverse_proxy_upstreams_healthy` |
 
 ---
 

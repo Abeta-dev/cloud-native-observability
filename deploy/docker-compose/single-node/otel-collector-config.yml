@@ -74,15 +74,15 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, resource, batch]
       exporters: [otlp/tempo, spanmetrics, servicegraph]
     metrics:
       receivers: [otlp, prometheus, spanmetrics, servicegraph]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, resource, batch]
       exporters: [prometheus]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, resource, batch]
       exporters: [otlphttp/loki]
   telemetry:
     logs:

@@ -44,7 +44,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "(sum(db_pool_checked_out) / (sum(db_pool_max_open) > 0)) * 100",
+          "expr": "max((db_pool_checked_out / (db_pool_max_open > 0)) * 100)",
           "instant": true,
           "refId": "A"
         }
@@ -120,7 +120,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "(sum(db_storage_used_bytes) / (sum(db_storage_quota_bytes) > 0)) * 100",
+          "expr": "max((db_storage_used_bytes / (db_storage_quota_bytes > 0)) * 100)",
           "instant": true,
           "refId": "A"
         }
@@ -160,7 +160,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "((sum(rate(object_storage_ops_total{outcome=\"error\"}[5m])) / (sum(rate(object_storage_ops_total[5m])) > 0)) * 100) or vector(0)",
+          "expr": "((sum(rate(object_storage_ops_total{outcome=\"error\"}[5m])) or vector(0)) / (sum(rate(object_storage_ops_total[5m])) > 0)) * 100",
           "instant": true,
           "refId": "A"
         }
@@ -270,7 +270,7 @@
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "predict_linear(db_storage_used_bytes[6h], 14 * 86400)",
+          "expr": "sum by (service) (predict_linear(db_storage_used_bytes[6h], 14 * 86400))",
           "legendFormat": "{{service}} 14-Day Linear Forecast",
           "refId": "C"
         }

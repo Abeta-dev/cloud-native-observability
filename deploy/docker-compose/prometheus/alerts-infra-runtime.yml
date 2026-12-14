@@ -18,7 +18,11 @@ groups:
 
       - record: job:http_requests:error_ratio_5m
         expr: |
-          sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+          (
+            sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+            or
+            (0 * sum by (service) (rate(http_requests_total[5m])))
+          )
           /
           (sum by (service) (rate(http_requests_total[5m])) > 0)
 
@@ -163,6 +167,6 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "Circuit breaker OPEN on {{ $labels.service }}"
-          description: "Outbound dependency circuit breaker on {{ $labels.service }} ({{ $labels.instance }}) has been in OPEN state (2) for more than 1 minute."
+          summary: "Circuit breaker OPEN on {{ or $labels.service $labels.job }}"
+          description: "Outbound dependency circuit breaker on {{ or $labels.service $labels.job }} ({{ $labels.instance }}) has been in OPEN state (2) for more than 1 minute."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"
