@@ -1,0 +1,199 @@
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Optional existing issue number to triage'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  issue-triage:
+    name: Deterministic Issue Triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: issue-triage-${{ github.event.issue.number || inputs.issue_number || 'dispatch' }}
+      cancel-in-progress: true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      !endsWith(github.event.issue.user.login, '[bot]')
+    steps:
+      - name: Deterministically classify issue, apply existing labels, and post grounding guide
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          python3 - <<'PYEOF'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          MARKER = "<!-- abeta-issue-triage -->"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          event_name = os.environ.get("EVENT_NAME", "")
+          issue_num = (os.environ.get("INPUT_ISSUE_NUMBER") or os.environ.get("EVENT_ISSUE_NUMBER") or "").strip()
+
+          if not issue_num:
+              print("No issue_number supplied for workflow_dispatch; exiting cleanly.")
+              sys.exit(0)
+
+          if not re.fullmatch(r"[0-9]+", issue_num):
+              print("Invalid issue number.", file=sys.stderr)
+              sys.exit(1)
+
+
+          def gh_api(args, input_bytes=None):
+              proc = subprocess.run(
+                  ["gh", "api", *args],
+                  input=input_bytes,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.PIPE,
+                  check=False,
+              )
+              if proc.returncode != 0:
+                  err = proc.stderr.decode("utf-8", errors="replace").strip()
+                  raise RuntimeError(f"gh api failed ({proc.returncode}): {err}")
+              return proc.stdout
+
+
+          if event_name == "workflow_dispatch":
+              issue_obj = json.loads(gh_api([f"repos/{repo}/issues/{issue_num}"]).decode("utf-8"))
+              if "pull_request" in issue_obj:
+                  print(f"#{issue_num} is a pull request, skipping issue triage.")
+                  sys.exit(0)
+              author = (issue_obj.get("user") or {}).get("login", "")
+              if author.endswith("[bot]"):
+                  print(f"Skipping bot-authored issue #{issue_num} ({author}).")
+                  sys.exit(0)
+              title = issue_obj.get("title") or ""
+              body = issue_obj.get("body") or ""
+              current_labels = {lbl.get("name", "") for lbl in issue_obj.get("labels", [])}
+          else:
+              title = os.environ.get("ISSUE_TITLE", "")
+              body = os.environ.get("ISSUE_BODY", "")
+              issue_obj = json.loads(gh_api([f"repos/{repo}/issues/{issue_num}"]).decode("utf-8"))
+              current_labels = {lbl.get("name", "") for lbl in issue_obj.get("labels", [])}
+
+          text = f"{title}\n{body}".lower()
+
+          existing_raw = json.loads(gh_api([f"repos/{repo}/labels?per_page=100"]).decode("utf-8"))
+          existing_labels = {lbl["name"] for lbl in existing_raw if "name" in lbl}
+
+          label_rules = [
+              ("bug", [r"\[bug\]", r"\bbug\b", r"\berror\b", r"\bcrash\b", r"\bfail(?:ing|ed|s)?\b", r"\bbroken\b", r"\bpanic\b", r"\brace\b", r"\bregression\b"]),
+              ("enhancement", [r"\[feature\]", r"\[alert/slo\]", r"\bfeature\b", r"\benhancement\b", r"\bproposal\b", r"\bsupport\b", r"\badd\b"]),
+              ("documentation", [r"\bdocs?\b", r"\bdocumentation\b", r"\breadme\b", r"\brunbook\b", r"\bllms\.txt\b", r"\bcodegraph\b", r"\btypo\b", r"\barchitecture\b"]),
+              ("accessibility", [r"\ba11y\b", r"\baccessibility\b", r"\bwcag\b", r"\bcontrast\b", r"\bimpeccable\b", r"docs/index\.html"]),
+              ("question", [r"\bquestion\b", r"\bhow to\b", r"\bhow do i\b", r"\bclarif(?:y|ication)\b"]),
+              ("alerts", [r"\balert(?:s|manager)?\b", r"\bpromtool\b", r"\bburn[- ]rate\b"]),
+              ("slo", [r"\bslo\b", r"\bsli\b", r"canonical_sli", r"\berror budget\b"]),
+              ("security", [r"\bsecurity\b", r"\bcve\b", r"\bsecret\b", r"\bvulnerab", r"\brbac\b", r"\bpii\b", r"\bredact"]),
+              ("triage", [r".*"]),
+          ]
+
+          candidates = []
+          for label_name, patterns in label_rules:
+              if label_name not in existing_labels:
+                  continue
+              if any(re.search(pat, text) for pat in patterns):
+                  candidates.append(label_name)
+
+          # Avoid applying both bug and enhancement unless explicitly tagged by both templates.
+          if "bug" in candidates and "enhancement" in candidates and "[feature]" not in text and "[alert/slo]" not in text:
+              candidates.remove("enhancement")
+
+          to_add = [lbl for lbl in candidates if lbl not in current_labels]
+          if to_add:
+              gh_api(
+                  ["--method", "POST", f"repos/{repo}/issues/{issue_num}/labels", "--input", "-"],
+                  input_bytes=json.dumps({"labels": to_add}).encode("utf-8"),
+              )
+
+          domain_routes = []
+          if re.search(r"\b(otel|opentelemetry|loki|tempo|grafana|spanmetrics|rum|outbox|cdc|demo-app|docker[- ]compose|single[- ]node|vps|loopback|pii|redaction|node[-_ ]exporter|auth[-_ ]proxy)\b", text):
+              domain_routes.append(
+                  ("- **OTel & LGTM Stack (`@cno-otel-lgtm-stack-agent`)**: "
+                   "[`skills/cno-otel-lgtm-stack/SKILL.md`]"
+                   f"(https://github.com/{repo}/blob/main/skills/cno-otel-lgtm-stack/SKILL.md)")
+              )
+          if re.search(r"\b(slo|sli|burn[- ]rate|alert|alertmanager|promtool|promql|runbook)\b", text):
+              domain_routes.append(
+                  ("- **SRE SLO & Alerting (`@cno-sre-slo-alerting-agent`)**: "
+                   "[`skills/cno-sre-slo-alerting/SKILL.md`]"
+                   f"(https://github.com/{repo}/blob/main/skills/cno-sre-slo-alerting/SKILL.md)")
+              )
+          if re.search(r"\b(helm|argocd|kubernetes|k8s|terraform|tflint|kubeconform|overlay|eks|gke|network[- ]polic)\b", text):
+              domain_routes.append(
+                  ("- **Kubernetes GitOps & Terraform (`@cno-gitops-terraform-agent`)**: "
+                   "[`skills/cno-gitops-terraform/SKILL.md`]"
+                   f"(https://github.com/{repo}/blob/main/skills/cno-gitops-terraform/SKILL.md)")
+              )
+          if not domain_routes:
+              domain_routes.append(
+                  ("- **Platform Governance (`@cno-platform-governance-agent`)**: "
+                   "[`skills/cloud-native-observability/SKILL.md`]"
+                   f"(https://github.com/{repo}/blob/main/skills/cloud-native-observability/SKILL.md)")
+              )
+
+          applied_labels = sorted(current_labels.union(to_add))
+          label_summary = ", ".join(f"`{lbl}`" for lbl in applied_labels) if applied_labels else "_none_"
+
+          comment_lines = [
+              MARKER,
+              "Thanks for opening this issue on `cloud-native-observability`!",
+              "",
+              f"**Triage Labels**: {label_summary}",
+              "",
+              "### Suggested Grounding & Domain References",
+              *domain_routes,
+              "",
+              "### Core Repository References",
+              f"- **[AGENTS.md](https://github.com/{repo}/blob/main/AGENTS.md)** — Mandatory 6-step grounding order, Module Code-Owner Agents, and verification commands.",
+              f"- **[llms.txt](https://github.com/{repo}/blob/main/llms.txt)** — Compact AI & contributor context index.",
+              f"- **[ARCHITECTURE.md](https://github.com/{repo}/blob/main/ARCHITECTURE.md)** — OpenTelemetry + LGTM stack topology, ingestion pipelines, and ArgoCD GitOps design.",
+              f"- **[SECURITY.md](https://github.com/{repo}/blob/main/SECURITY.md)** — Supported release policy and confidential vulnerability reporting (please never share secrets or live credentials in public issues).",
+              "",
+              "_Automated zero-secret deterministic triage. A maintainer will follow up shortly._",
+          ]
+          comment_body = "\n".join(comment_lines)
+
+          comments = json.loads(gh_api([f"repos/{repo}/issues/{issue_num}/comments?per_page=100"]).decode("utf-8"))
+          existing_comment_id = None
+          for c in comments:
+              if MARKER in (c.get("body") or ""):
+                  existing_comment_id = c.get("id")
+
+          payload = json.dumps({"body": comment_body}).encode("utf-8")
+          if existing_comment_id is not None:
+              gh_api(
+                  ["--method", "PATCH", f"repos/{repo}/issues/comments/{existing_comment_id}", "--input", "-"],
+                  input_bytes=payload,
+              )
+          else:
+              gh_api(
+                  ["--method", "POST", f"repos/{repo}/issues/{issue_num}/comments", "--input", "-"],
+                  input_bytes=payload,
+              )
+
+          print(f"Triaged issue #{issue_num}: added labels {to_add}.")
+          PYEOF

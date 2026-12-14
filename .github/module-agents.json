@@ -117,8 +117,8 @@
       ],
       "rules": [
         "Pass ./scripts/check_secrets.sh and ./scripts/check_version.sh with zero leaked credentials, version drift, or unverified documentation claims",
-        "Enforce SHA-pinned GitHub Actions with explicit least-privilege permissions and FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true across .github/workflows/",
-        "Keep AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.6.0",
+        "Enforce SHA-pinned GitHub Actions with explicit least-privilege permissions, FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true, and fork-safe env-bound inputs (zero github.event.* interpolation in run:) across .github/workflows/",
+        "Keep .github/copilot-instructions.md, .github/instructions/*.instructions.md, .github/agents/*.agent.md, AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.6.0",
         "Ensure all YAML files pass python3 -m yamllint . and all shell scripts remain Bash 3.2 compatible"
       ]
     }
