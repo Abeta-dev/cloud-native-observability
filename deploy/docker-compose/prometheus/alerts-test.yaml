@@ -107,7 +107,8 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#workerpoolqueuenearfull"
 
   # ---------------------------------------------------------------------------
-  # Test 5: OutboundHTTPClientErrorRateHigh Alert (>5% 5xx/transport error over 5m)
+  # Test 5: OutboundHTTPClientErrorRateHigh Alert (>5% 5xx/transport error over 5m, >=20 reqs)
+  #         Also verifies low-volume (<20 reqs/5m) targets do not false-fire.
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -120,6 +121,11 @@ tests:
       - series: 'http_client_requests_total{service="order-service", target="inventory-api", status="200"}'
         values: '100+100x10'
       - series: 'http_client_requests_total{service="order-service", target="inventory-api", status="500"}'
+        values: '1+1x10'
+      # Low-volume target: 2 req/min (10 reqs/5m < 20 floor), 50% error rate -> must NOT fire
+      - series: 'http_client_requests_total{service="order-service", target="low-volume-webhook", status="200"}'
+        values: '1+1x10'
+      - series: 'http_client_requests_total{service="order-service", target="low-volume-webhook", status="503"}'
         values: '1+1x10'
     alert_rule_test:
       - eval_time: 1m
@@ -134,11 +140,12 @@ tests:
               target: payment-gateway
             exp_annotations:
               summary: "High outbound HTTP client error rate on order-service -> payment-gateway"
-              description: "Outbound HTTP client 5xx/transport error rate from order-service to payment-gateway exceeds 5% (0.05) over the last 5 minutes."
+              description: "Outbound HTTP client 5xx/transport error rate from order-service to payment-gateway exceeds 5% (0.05) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#outboundhttpclienterrorratehigh"
 
   # ---------------------------------------------------------------------------
-  # Test 6: HTTPRequestTimeoutSpike Alert (>1% HTTP 504 over 5m)
+  # Test 6: HTTPRequestTimeoutSpike Alert (>1% HTTP 504 over 5m, >=50 reqs)
+  #         Also verifies low-volume (<50 reqs/5m) services do not false-page.
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -149,6 +156,11 @@ tests:
       - series: 'http_requests_total{service="healthy-service", instance="healthy-service:8080", status="200"}'
         values: '200+200x10'
       - series: 'http_requests_total{service="healthy-service", instance="healthy-service:8080", status="504"}'
+        values: '1+1x10'
+      # Low-volume service: 4 req/min (20 reqs/5m < 50 floor), 25% 504 rate -> must NOT false-page
+      - series: 'http_requests_total{service="low-volume-service", instance="low-volume-service:8080", status="200"}'
+        values: '3+3x10'
+      - series: 'http_requests_total{service="low-volume-service", instance="low-volume-service:8080", status="504"}'
         values: '1+1x10'
     alert_rule_test:
       - eval_time: 1m
@@ -163,5 +175,5 @@ tests:
               instance: order-service:8080
             exp_annotations:
               summary: "HTTP 504 request timeout spike on order-service"
-              description: "HTTP 504 request timeout rate exceeds 1% (0.01) over the last 5 minutes on order-service (order-service:8080)."
+              description: "HTTP 504 request timeout rate exceeds 1% (0.01) with at least 50 requests over the last 5 minutes on order-service (order-service:8080)."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#httprequesttimeoutspike"

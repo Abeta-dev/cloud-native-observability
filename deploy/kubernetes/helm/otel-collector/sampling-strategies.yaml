@@ -118,7 +118,7 @@ cloud_overlay_aws_xray_template:
       pipelines:
         traces/aws:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, tail_sampling, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, tail_sampling, batch]
           exporters: [awsxray]
 
 # --- Cloud Overlay B: GCP Cloud Trace Integration ---
@@ -133,7 +133,7 @@ cloud_overlay_gcp_trace_template:
       pipelines:
         traces/gcp:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, tail_sampling, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, tail_sampling, batch]
           exporters: [googlecloud]
 
 # --- Cloud Topology Note: Multi-Node DaemonSet vs 2-Tier Architecture ---

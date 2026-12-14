@@ -193,7 +193,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="outboundhttpclienterrorratehigh"></a>
 ### `OutboundHTTPClientErrorRateHigh`
 - **Severity**: `warning` (Slack Alert / Investigation)
-- **Condition**: Outbound HTTP client 5xx or transport error rate exceeds `5%` (`> 0.05`) over 5 minutes for more than 2 minutes (`sum(rate(http_client_requests_total{status=~"5..|error"}[5m])) by (service, target) / sum(rate(http_client_requests_total[5m])) by (service, target) > 0.05`).
+- **Condition**: Outbound HTTP client 5xx or transport error rate exceeds `5%` (`> 0.05`) with at least `20` outbound requests over 5 minutes for more than 2 minutes (`(sum(rate(http_client_requests_total{status=~"5..|error"}[5m])) by (service, target) / (sum(rate(http_client_requests_total[5m])) by (service, target) > 0)) > 0.05 and sum(increase(http_client_requests_total[5m])) by (service, target) >= 20`).
 - **Target SLA Impact**: Elevated upstream failure rate for calls to `target`; risk of cascading latency, circuit breaker trips, or partial feature degradation.
 - **Triage Steps**:
   1. Identify the calling `service` and failing downstream `target` from alert labels.
@@ -210,12 +210,12 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="httprequesttimeoutspike"></a>
 ### `HTTPRequestTimeoutSpike`
 - **Severity**: `critical` (Immediate Page)
-- **Condition**: Inbound HTTP `504 Gateway Timeout` rate exceeds `1%` (`> 0.01`) over 5 minutes for more than 2 minutes (`sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / sum(rate(http_requests_total[5m])) by (service, instance) > 0.01`).
-- **Target SLA Impact**: Direct availability error budget burn; clients experiencing timed-out requests enforced by `ginmw.Timeout` or upstream ingress proxies.
+- **Condition**: Inbound HTTP `504 Gateway Timeout` rate exceeds `1%` (`> 0.01`) with at least `50` inbound requests over 5 minutes for more than 2 minutes (`(sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total[5m])) by (service, instance) > 0)) > 0.01 and sum(increase(http_requests_total[5m])) by (service, instance) >= 50`).
+- **Target SLA Impact**: Direct availability error budget burn; clients experiencing timed-out requests when handlers breach `ginmw.Timeout` context deadlines or upstream ingress proxies time out.
 - **Triage Steps**:
   1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Microservice APM](http://localhost:3000/d/microservice-apm) to correlate P99 latency spikes with HTTP 504 counts.
   2. Inspect Tempo distributed traces for spans hitting the request timeout boundary (`context deadline exceeded`) to isolate slow SQL queries, lock contention, or stalled outbound HTTP calls.
-  3. Query Loki logs for `{service="$service"} |= "504" or |= "deadline exceeded"` and click through via `trace_id`.
+  3. Query Loki logs for `{service="$service"} |~ "504|deadline exceeded"` and click through via `trace_id`.
   4. Check database connection pool saturation, worker pool queue depth (`app_workerpool_queue_depth`), and container CPU throttling.
 - **Mitigation**:
   - Scale service replicas horizontally if CPU or goroutine scheduling saturation is observed: `kubectl scale deployment/<service-name> --replicas=<N>`.

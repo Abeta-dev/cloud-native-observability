@@ -7,7 +7,7 @@ description: OpenTelemetry Collector spanmetrics, edge PII redaction, Prometheus
 
 Key configuration paths:
 - `compose.yaml`, `deploy/docker-compose/docker-compose.yml`, & `deploy/docker-compose/docker-compose.single-node.yml` (`deploy/docker-compose/single-node/`, `docs/SINGLE_NODE_VPS_GUIDE.md`)
-- `deploy/docker-compose/otel-collector/otel-collector-config.yml` & `deploy/kubernetes/helm/otel-collector/values.yaml`
+- `deploy/docker-compose/otel-collector/otel-collector-config.yml`, `deploy/docker-compose/single-node/otel-collector-config.yml`, & `deploy/kubernetes/helm/otel-collector/values.yaml`
 - `deploy/docker-compose/prometheus/prometheus.yml`
 - `deploy/docker-compose/loki/loki-config.yml` & `deploy/kubernetes/helm/loki/values.yaml`
 - `deploy/docker-compose/tempo/tempo-config.yml` & `deploy/kubernetes/helm/tempo/values.yaml`
@@ -19,9 +19,9 @@ Key configuration paths:
 - **Receivers**: `otlp` on `0.0.0.0:4317` (gRPC) and `0.0.0.0:4318` (HTTP).
 - **Processors**:
   - `memory_limiter` MUST be first in every pipeline (`traces`, `metrics`, `logs`) to prevent OOM kills under traffic spikes.
-  - `transform/pii_redaction` scrubs sensitive span/spanevent/log attributes (`authorization`, `cookie`, `password`, `passwd`, `token`, `secret`, `api_key`, `apikey`) and Bearer/credential value patterns before exporting to Tempo or Loki.
-  - `k8sattributes` (in `deploy/kubernetes/helm/otel-collector/values.yaml`) or `resource` (in Docker Compose) enriches telemetry with pod/environment metadata.
-  - `batch` groups outgoing telemetry before export.
+  - `transform/pii_redaction` scrubs sensitive span/spanevent/log attributes (`authorization`, `cookie`, `set-cookie`, `password`, `passwd`, `token`, `secret`, `api_key`, `apikey`, `private_key`, `ssn`, `cvv`, `credit_card`, `card_number`, `aadhaar`, `pan`) and Go RE2-safe Bearer/JWT/provider-key/JSON-KV/email/PAN/Aadhaar/`+91` phone patterns before exporting to Tempo or Loki without corrupting `trace_id`, `span_id`, or RFC 4122 UUIDs.
+  - `k8sattributes` (in `deploy/kubernetes/helm/otel-collector/values.yaml`) or `resource` (in Docker Compose / Single-Node VPS) enriches telemetry with pod/environment metadata.
+  - `batch` MUST be last in every pipeline to group outgoing telemetry before export.
 - **Connectors**:
   - `spanmetrics` and `servicegraph` consume `traces` and emit RED metrics to the `metrics` pipeline.
 - **Exporters**:

@@ -27,6 +27,7 @@ services:
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
       - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
+      - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
@@ -104,7 +105,7 @@ func initTracer(ctx context.Context) (*telemetry.TracerProvider, func(context.Co
 }
 ```
 
-### Step 2: Wire `ginmw.Telemetry`, `ginmw.Timeout`, `ginmw.REDMetricsHandler` & `httpclient.NewInstrumented`
+### Step 2: Wire `ginmw.Telemetry`, `ginmw.Timeout`, `ginmw.NewMetricsTracker` & `httpclient.NewInstrumented`
 
 ```go
 package main
@@ -116,32 +117,34 @@ import (
 	"github.com/abeta-dev/go-libs/ginmw"
 	"github.com/abeta-dev/go-libs/httpclient"
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel"
 )
 
-func newRouter() (*gin.Engine, *http.Client) {
+func newRouter(outboundMetrics httpclient.Metrics) (*gin.Engine, *http.Client) {
 	router := gin.New()
 	router.Use(gin.Recovery())
 
 	// 1. W3C Trace Context extraction/injection with normalized route labels (c.FullPath())
 	router.Use(ginmw.Telemetry("order-service"))
 
-	// 2. Canonical RED metrics (http_requests_total, http_request_duration_seconds_bucket)
+	// 2. Canonical RED metrics (http_requests_total{service,status}, http_request_duration_seconds_bucket)
 	//    Feeds deploy/slo/canonical_sli.promql, HighErrorRate, HighLatencyP99, and HTTPRequestTimeoutSpike.
-	redMetrics := ginmw.REDMetricsHandler("order-service")
-	router.Use(redMetrics.Middleware())
-	router.GET("/metrics", redMetrics.Handler())
+	tracker := ginmw.NewMetricsTracker(ginmw.WithServiceName("order-service"))
+	router.Use(ginmw.REDMetrics(tracker))
+	router.GET("/metrics", ginmw.MetricsEndpoint(tracker))
 
-	// 3. Hard request timeout boundary -> emits HTTP 504 on deadline breach
-	//    Tracked by HTTPRequestTimeoutSpike (http_requests_total{status="504"}).
+	// 3. Request context deadline boundary (handlers / error middleware translate
+	//    context.DeadlineExceeded into HTTP 504, tracked by HTTPRequestTimeoutSpike).
 	router.Use(ginmw.Timeout(10 * time.Second))
 
-	// 4. Outbound HTTP client instrumented with W3C trace propagation and RED counters
-	//    Emits http_client_requests_total{service, target, method, status}
-	//    tracked by OutboundHTTPClientErrorRateHigh.
+	// 4. Outbound HTTP client pre-configured with DefaultTransport, OTel tracing,
+	//    total timeout, per-attempt timeout, and Prometheus client metrics
+	//    (export http_client_requests_total{service,target,status} for OutboundHTTPClientErrorRateHigh).
 	outboundClient := httpclient.NewInstrumented(
-		httpclient.WithServiceName("order-service"),
-		httpclient.WithTarget("payment-gateway"),
-		httpclient.WithTimeout(5*time.Second),
+		otel.Tracer("order-service"),
+		5*time.Second,
+		httpclient.WithPerAttemptTimeout(2*time.Second),
+		httpclient.WithMetrics(outboundMetrics),
 	)
 
 	return router, outboundClient
@@ -179,7 +182,7 @@ func initStructuredLogger() *slog.Logger {
 	redactingHandler := logger.NewRedactingHandler(baseJSON)
 
 	// Layer 2 (outer): Extract active OTel trace_id & span_id from ctx for Loki -> Tempo links
-	traceCorrelatedHandler := logger.NewTraceContextHandler(redactingHandler)
+	traceCorrelatedHandler := logger.NewTraceContextHandler(redactingHandler, telemetry.TraceAndSpanID)
 
 	appLogger := slog.New(traceCorrelatedHandler).With(
 		"service", "order-service",
@@ -227,6 +230,6 @@ serviceMonitor:
 ## 6. Local Development Integration
 
 When testing locally using Docker Compose (`make up`), point downstream services to:
-- **Metrics Scraper**: Prometheus auto-scrapes targets configured in `deploy/docker-compose/prometheus/prometheus.yml` and evaluates all mounted alert suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`).
+- **Metrics Scraper**: Prometheus auto-scrapes targets configured in `deploy/docker-compose/prometheus/prometheus.yml` and evaluates all mounted alert suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`).
 - **Trace & Log Ingestion (OTLP)**: `localhost:4317` (gRPC) or `localhost:4318` (HTTP) via OpenTelemetry Collector (with `memory_limiter`, `transform/pii_redaction`, and `spanmetrics` active).
 - **Direct Log Push (optional)**: Loki endpoint at `http://localhost:3100/loki/api/v1/push` (OTel Collector OTLP ingestion via `http://loki:3100/otlp` is preferred so edge PII redaction is applied uniformly).

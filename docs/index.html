@@ -1373,13 +1373,15 @@ processors:
     trace_statements:
       - context: span
         statements:
-          - delete_matching_keys(attributes, "(?i).*(authorization|cookie|password|passwd|token|secret|api[_-]?key).*")
+          - delete_matching_keys(attributes, "(?i)(^|.*[._-])(authorization|cookie|set-cookie|password|passwd|secret|token|api[_-]?key|apikey|private[_-]?key|ssn|cvv|credit[_-]?card|card[_-]?number|aadhaar|aadhar|pan|pan[_-]?number)($|[._-].*)")
           - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
     log_statements:
       - context: log
         statements:
-          - delete_matching_keys(attributes, "(?i).*(authorization|cookie|password|passwd|token|secret|api[_-]?key).*")
-          - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+          - delete_matching_keys(attributes, "(?i)(^|.*[._-])(authorization|cookie|set-cookie|password|passwd|secret|token|api[_-]?key|apikey|private[_-]?key|ssn|cvv|credit[_-]?card|card[_-]?number|aadhaar|aadhar|pan|pan[_-]?number)($|[._-].*)")
+          - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]") where IsString(body)
+          - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]") where IsString(body)
 
   batch:
     send_batch_size: 1024
@@ -1411,15 +1413,15 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, transform/pii_redaction, batch, resource]
+      processors: [memory_limiter, transform/pii_redaction, resource, batch]
       exporters: [otlp/tempo, spanmetrics, servicegraph]
     metrics:
       receivers: [otlp, prometheus, spanmetrics, servicegraph]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, resource, batch]
       exporters: [prometheus]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, transform/pii_redaction, batch, resource]
+      processors: [memory_limiter, transform/pii_redaction, resource, batch]
       exporters: [otlphttp/loki]</code></pre>
           </div>
 

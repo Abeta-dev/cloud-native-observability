@@ -133,17 +133,22 @@ for alert_file in deploy/docker-compose/prometheus/alerts*.yml; do
   if ! grep -Fq "${base_name}" deploy/docker-compose/prometheus/prometheus.yml; then
     fail_guard "Prometheus alert file ${base_name} is not wired into deploy/docker-compose/prometheus/prometheus.yml"
   fi
+  if [ -f "deploy/docker-compose/single-node/prometheus.yml" ] && ! grep -Fq "${base_name}" deploy/docker-compose/single-node/prometheus.yml; then
+    fail_guard "Prometheus alert file ${base_name} is not wired into deploy/docker-compose/single-node/prometheus.yml"
+  fi
   if ! grep -Fq "${stem}-test.yaml" scripts/test_alerts.sh; then
     fail_guard "Promtool test ${stem}-test.yaml is not wired into scripts/test_alerts.sh"
   fi
 done
 
-# 6b. Every rule_files entry in prometheus.yml must have a matching volume mount in docker-compose.yml
+# 6b. Every rule_files entry in prometheus.yml (standard & single-node) must have a matching volume mount
 if PROM_MOUNT_CHECK="$(python3 - <<'PYEOF' 2>&1
 import os, re, sys
 
-prom_cfg_path = "deploy/docker-compose/prometheus/prometheus.yml"
-compose_path = "deploy/docker-compose/docker-compose.yml"
+profiles = [
+    ("deploy/docker-compose/prometheus/prometheus.yml", "deploy/docker-compose/docker-compose.yml"),
+    ("deploy/docker-compose/single-node/prometheus.yml", "deploy/docker-compose/docker-compose.single-node.yml"),
+]
 
 def parse_rule_files(path):
     with open(path, "r", encoding="utf-8") as fp:
@@ -183,6 +188,9 @@ def parse_prometheus_volumes(path):
     with open(path, "r", encoding="utf-8") as fp:
         lines = fp.readlines()
     mounts = set()
+    in_services = False
+    services_indent = 0
+    service_child_indent = None
     in_prom = False
     prom_indent = 0
     in_vols = False
@@ -192,8 +200,17 @@ def parse_prometheus_volumes(path):
         if not stripped.strip():
             continue
         indent = len(raw) - len(raw.lstrip(" "))
+        if not in_services:
+            if re.match(r"^\s*services:\s*$", stripped):
+                in_services = True
+                services_indent = indent
+            continue
+        if indent <= services_indent:
+            break
         if not in_prom:
-            if re.match(r"^\s*prometheus:\s*$", stripped):
+            if service_child_indent is None:
+                service_child_indent = indent
+            if indent == service_child_indent and re.match(r"^\s*prometheus:\s*$", stripped):
                 in_prom = True
                 prom_indent = indent
             continue
@@ -215,35 +232,40 @@ def parse_prometheus_volumes(path):
                 mounts.add((os.path.normpath(parts[0]), os.path.normpath(parts[1])))
     return mounts
 
-rule_files = parse_rule_files(prom_cfg_path)
-mounted_pairs = parse_prometheus_volumes(compose_path)
-
 errors = []
-if not rule_files:
-    errors.append(f"{prom_cfg_path} declares no rule_files entries")
-
-for rf in rule_files:
-    rf_clean = rf.lstrip("./")
-    disk_path = os.path.join("deploy/docker-compose/prometheus", rf_clean)
-    if not os.path.isfile(disk_path):
-        errors.append(f"rule_files entry '{rf}' does not exist on disk at {disk_path}")
-    expected_src = os.path.normpath(os.path.join("./prometheus", rf_clean))
-    expected_dst = os.path.normpath(os.path.join("/etc/prometheus", rf_clean))
-    dir_mounted = (os.path.normpath("./prometheus"), os.path.normpath("/etc/prometheus")) in mounted_pairs
-    if not dir_mounted and (expected_src, expected_dst) not in mounted_pairs:
-        errors.append(
-            f"prometheus.yml rule_files entry '{rf}' is missing volume mount "
-            f"'./prometheus/{rf_clean}:/etc/prometheus/{rf_clean}:ro' in {compose_path}"
-        )
+for prom_cfg_path, compose_path in profiles:
+    if not os.path.isfile(prom_cfg_path) or not os.path.isfile(compose_path):
+        continue
+    rule_files = parse_rule_files(prom_cfg_path)
+    mounted_pairs = parse_prometheus_volumes(compose_path)
+    if not rule_files:
+        errors.append(f"{prom_cfg_path} declares no rule_files entries")
+    for rf in rule_files:
+        rf_clean = rf
+        if rf_clean.startswith("/etc/prometheus/"):
+            rf_clean = rf_clean[len("/etc/prometheus/"):]
+        while rf_clean.startswith("./"):
+            rf_clean = rf_clean[2:]
+        disk_path = os.path.join("deploy/docker-compose/prometheus", rf_clean)
+        if not os.path.isfile(disk_path):
+            errors.append(f"rule_files entry '{rf}' in {prom_cfg_path} does not exist on disk at {disk_path}")
+        expected_src = os.path.normpath(os.path.join("./prometheus", rf_clean))
+        expected_dst = os.path.normpath(os.path.join("/etc/prometheus", rf_clean))
+        dir_mounted = (os.path.normpath("./prometheus"), os.path.normpath("/etc/prometheus")) in mounted_pairs
+        if not dir_mounted and (expected_src, expected_dst) not in mounted_pairs:
+            errors.append(
+                f"{prom_cfg_path} rule_files entry '{rf}' is missing volume mount "
+                f"'./prometheus/{rf_clean}:/etc/prometheus/{rf_clean}:ro' in {compose_path}"
+            )
 
 if errors:
     print("\n".join(errors))
     sys.exit(1)
 PYEOF
 )"; then
-  echo "   - Prometheus rule_files <-> docker-compose.yml volume mounts: verified ✅"
+  echo "   - Prometheus rule_files <-> docker-compose.yml & single-node volume mounts: verified ✅"
 else
-  fail_guard "Prometheus rule_files <-> docker-compose.yml volume mount mismatch:
+  fail_guard "Prometheus rule_files <-> Compose volume mount mismatch:
 ${PROM_MOUNT_CHECK}"
 fi
 
