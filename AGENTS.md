@@ -41,6 +41,18 @@ Run the local Module Code-Owner Agent review before pushing:
 ./scripts/module_agent_review.sh --base origin/main --head HEAD
 ```
 
+## GitHub Copilot Agents & Fork-Safe Automation
+
+- **Repository & Scoped Copilot Instructions**: [`.github/copilot-instructions.md`](.github/copilot-instructions.md) encodes the 6-step grounding order and repository truth gates; path-scoped rules live under `.github/instructions/` (`go.instructions.md`, `observability.instructions.md`, `docs.instructions.md`, `workflows.instructions.md`).
+- **Custom GitHub Agents (`.github/agents/`)**: Invocable custom agents tailored for this repository:
+  - [`pr-reviewer.agent.md`](.github/agents/pr-reviewer.agent.md) — Read-only PR reviewer enforcing Go, OTel/LGTM, Canonical SLI AST, Helm/Terraform, and docs parity.
+  - [`security-auditor.agent.md`](.github/agents/security-auditor.agent.md) — Read-only security auditor for secrets, SHA-pinned Actions, fork safety, OTel edge PII redaction, loopback/Auth-Proxy isolation, RBAC, and container hardening.
+  - [`docs-sync.agent.md`](.github/agents/docs-sync.agent.md) — Keeps docs, `llms.txt` ↔ `docs/llms.txt`, `docs/CODEGRAPH.md`, `SECURITY.md`, skills, and `docs/index.html` (`/impeccable`) synchronized.
+  - [`observability-engineer.agent.md`](.github/agents/observability-engineer.agent.md) — Implements and validates OTel Collector (`transform/pii_redaction`), Single-Node VPS profile, Loki `v13`, 9 Grafana dashboards, SLO & infra alerts, Promtool tests, `demo-app`, Helm, and Terraform IaC.
+- **Copilot Environment Setup**: [`.github/workflows/copilot-setup-steps.yml`](.github/workflows/copilot-setup-steps.yml) pre-installs Go `1.26.0`, Helm, Terraform, Python YAML linters, and SHA-256-verified `impeccable`.
+- **Fork-Safe Maintainer `/ai-review`**: Maintainers (`admin`/`write`) can comment `/ai-review` (or run `workflow_dispatch`) to trigger [`.github/workflows/ai-pr-review.yml`](.github/workflows/ai-pr-review.yml), which checks out trusted `main` only, fetches PR diffs read-only (capped at 24 KiB), wraps untrusted PR data against prompt injection, and posts an advisory sticky comment without approving or merging PRs.
+- **Deterministic Issue Triage**: [`.github/workflows/issue-triage.yml`](.github/workflows/issue-triage.yml) applies matching existing labels and posts grounding links with zero third-party actions and zero user secrets.
+
 ## Mandatory Verification Gates
 
 Before committing or opening a PR in this repository, always run:
