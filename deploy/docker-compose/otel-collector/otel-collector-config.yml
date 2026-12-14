@@ -21,6 +21,27 @@ processors:
     check_interval: 1s
     limit_percentage: 75
     spike_limit_percentage: 20
+  # Edge PII & credential redaction before exporting telemetry to Tempo/Loki
+  transform/pii_redaction:
+    error_mode: ignore
+    trace_statements:
+      - context: span
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(authorization|cookie|password|passwd|token|secret|api[_-]?key).*")
+          - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)(api[_-]?key|token|secret|password)\\s*[:=]\\s*[^\\s&;,}]+", "$1=[REDACTED]")
+      - context: spanevent
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(authorization|cookie|password|passwd|token|secret|api[_-]?key).*")
+          - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+    log_statements:
+      - context: log
+        statements:
+          - delete_matching_keys(attributes, "(?i).*(authorization|cookie|password|passwd|token|secret|api[_-]?key).*")
+          - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)(api[_-]?key|token|secret|password)\\s*[:=]\\s*[^\\s&;,}]+", "$1=[REDACTED]")
+          - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
+          - replace_pattern(body, "(?i)(api[_-]?key|token|secret|password)\\s*[:=]\\s*[^\\s&;,}]+", "$1=[REDACTED]")
   resource:
     attributes:
       - key: "environment"
@@ -73,7 +94,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, transform/pii_redaction, batch, resource]
       exporters: [otlp/tempo, debug, spanmetrics, servicegraph]
     metrics:
       receivers: [otlp, prometheus, spanmetrics, servicegraph]
@@ -81,7 +102,7 @@ service:
       exporters: [prometheus]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch, resource]
+      processors: [memory_limiter, transform/pii_redaction, batch, resource]
       exporters: [otlphttp/loki]
   telemetry:
     logs:

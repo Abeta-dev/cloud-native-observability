@@ -58,12 +58,13 @@ flowchart TD
 - **Processing**:
   1. `memory_limiter`: Drops or backpressures if memory utilization exceeds 75%.
   2. `k8sattributes`: Enriches spans with pod name, namespace, UID, and node.
-  3. `batch`: Flushes spans in 1024-span batches every 1 second.
+  3. `transform/pii_redaction`: Scrubs sensitive span/span-event attribute keys (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential value patterns before export.
+  4. `batch`: Flushes spans in 1024-span batches every 1 second.
 - **Storage**: Tempo writes to Write-Ahead Log (WAL) on local SSD, then compacts and flushes immutable blocks to S3/GCS.
 
 ### Structured Logs (OpenTelemetry Collector -> Loki)
 - **Log Routing**: OpenTelemetry Collector receives OTLP logs via gRPC (`:4317`) and HTTP (`:4318`).
-- **Parsing & Enrichment**: Collector pipeline normalizes structured logs, extracts severity, attaches correlation IDs (`trace_id`, `span_id`) as structured metadata, and applies resource attributes (`service.name`, `environment`).
+- **Parsing, Redaction & Enrichment**: Collector pipeline scrubs sensitive log attributes and Bearer/credential patterns via `transform/pii_redaction`, normalizes structured logs, extracts severity, attaches correlation IDs (`trace_id`, `span_id`) as structured metadata, and applies resource attributes (`service.name`, `environment`).
 - **Index Architecture**: Loki TSDB index eliminates full-text inverted index bloat, indexing low-cardinality labels (`app`, `service`, `level`) while storing high-cardinality metadata in TSDB object storage with 24h periods.
 
 ### Metrics (Prometheus Operator)

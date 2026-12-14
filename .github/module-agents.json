@@ -1,6 +1,6 @@
 {
   "repository": "github.com/abeta-dev/cloud-native-observability",
-  "version": "v0.5.1",
+  "version": "v0.5.2",
   "go_version": "1.26.0",
   "coverage_requirement": 100.0,
   "default_owner": "@umesh0492",
@@ -26,7 +26,7 @@
       ],
       "rules": [
         "Enforce 100.0% statement coverage and zero data races (go test -race -cover ./...) on deploy/docker-compose/demo-app",
-        "Keep memory_limiter first in every OpenTelemetry Collector pipeline (traces, metrics, logs) and expose spanmetrics on :8889 (traces_spanmetrics_calls_total, traces_spanmetrics_duration_milliseconds_bucket)",
+        "Keep memory_limiter first in every OpenTelemetry Collector pipeline (traces, metrics, logs), run transform/pii_redaction edge scrubbing before Tempo/Loki export, and expose spanmetrics on :8889 (traces_spanmetrics_calls_total, traces_spanmetrics_duration_milliseconds_bucket)",
         "Enforce Loki TSDB v13 structured metadata guardrails (trace_id, span_id, request_id stored in structured metadata, never as high-cardinality stream labels)",
         "Validate all Grafana dashboard PromQL queries against the exported metrics catalog via ./scripts/check_version.sh"
       ]
@@ -76,7 +76,7 @@
         "deploy/docker-compose/demo-app"
       ],
       "rules": [
-        "Synchronize all ArgoCD Application targetRevision fields and raw valueFiles URLs in deploy/kubernetes/argocd/ to canonical release v0.5.1",
+        "Synchronize all ArgoCD Application targetRevision fields and raw valueFiles URLs in deploy/kubernetes/argocd/ to canonical release v0.5.2",
         "Maintain Kubernetes Helm base values (deploy/kubernetes/helm/) and cloud provider overlays (values-eks.yaml, values-gke.yaml) schema validity",
         "Enforce Terraform module formatting, validation, and Canonical SLI AST equivalence in deploy/terraform/modules/grafana_provisioning/alerts.tf",
         "Never commit plaintext credentials or live cloud secrets in Kubernetes manifests or Terraform state/vars"
@@ -117,7 +117,7 @@
       "rules": [
         "Pass ./scripts/check_secrets.sh and ./scripts/check_version.sh with zero leaked credentials, version drift, or unverified documentation claims",
         "Enforce SHA-pinned GitHub Actions with explicit least-privilege permissions and FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true across .github/workflows/",
-        "Keep AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.5.1",
+        "Keep AGENTS.md, skills/*/SKILL.md, README.md, CHANGELOG.md, docs/index.html, and llms.txt (docs/llms.txt) synchronized at v0.5.2",
         "Ensure all YAML files pass python3 -m yamllint . and all shell scripts remain Bash 3.2 compatible"
       ]
     }

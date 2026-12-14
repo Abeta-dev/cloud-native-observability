@@ -1,9 +1,9 @@
 ---
 name: cno-otel-lgtm-stack
-description: OpenTelemetry Collector spanmetrics, Prometheus, Loki TSDB v13, Tempo, and Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.5.1).
+description: OpenTelemetry Collector spanmetrics, edge PII redaction, Prometheus, Loki TSDB v13, Tempo, and Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.5.2).
 ---
 
-# `cno-otel-lgtm-stack` Subskill (`v0.5.1`)
+# `cno-otel-lgtm-stack` Subskill (`v0.5.2`)
 
 Key configuration paths:
 - `compose.yaml` & `deploy/docker-compose/docker-compose.yml`
@@ -19,6 +19,7 @@ Key configuration paths:
 - **Receivers**: `otlp` on `0.0.0.0:4317` (gRPC) and `0.0.0.0:4318` (HTTP).
 - **Processors**:
   - `memory_limiter` MUST be first in every pipeline (`traces`, `metrics`, `logs`) to prevent OOM kills under traffic spikes.
+  - `transform/pii_redaction` scrubs sensitive span/spanevent/log attributes (`authorization`, `cookie`, `password`, `passwd`, `token`, `secret`, `api_key`, `apikey`) and Bearer/credential value patterns before exporting to Tempo or Loki.
   - `k8sattributes` (in `deploy/kubernetes/helm/otel-collector/values.yaml`) or `resource` (in Docker Compose) enriches telemetry with pod/environment metadata.
   - `batch` groups outgoing telemetry before export.
 - **Connectors**:

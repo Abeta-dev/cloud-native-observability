@@ -190,6 +190,40 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 
 ---
 
+<a id="outboundhttpclienterrorratehigh"></a>
+### `OutboundHTTPClientErrorRateHigh`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Outbound HTTP client 5xx or transport error rate exceeds `5%` (`> 0.05`) over 5 minutes for more than 2 minutes (`sum(rate(http_client_requests_total{status=~"5..|error"}[5m])) by (service, target) / sum(rate(http_client_requests_total[5m])) by (service, target) > 0.05`).
+- **Target SLA Impact**: Elevated upstream failure rate for calls to `target`; risk of cascading latency, circuit breaker trips, or partial feature degradation.
+- **Triage Steps**:
+  1. Identify the calling `service` and failing downstream `target` from alert labels.
+  2. Inspect Tempo traces for outbound HTTP client spans targeting `target` (`http.status_code >= 500` or transport timeout errors).
+  3. Query Loki logs for the calling `service` with `{service="$service"} |= "$target"` and inspect correlated `trace_id` entries.
+  4. Verify downstream dependency health, DNS resolution, TLS certificate expiry, and connection pool saturation.
+- **Mitigation**:
+  - Confirm `go-libs/circuitbreaker` and `go-libs/retry` exponential backoff with jitter are active to prevent retry storms against the degraded dependency.
+  - Check whether a recent timeout or payload contract change on `service` or `target` triggered the error surge; roll back if correlated.
+  - Engage downstream service owners or switch to configured degraded fallback responses until dependency health recovers.
+
+---
+
+<a id="httprequesttimeoutspike"></a>
+### `HTTPRequestTimeoutSpike`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Inbound HTTP `504 Gateway Timeout` rate exceeds `1%` (`> 0.01`) over 5 minutes for more than 2 minutes (`sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / sum(rate(http_requests_total[5m])) by (service, instance) > 0.01`).
+- **Target SLA Impact**: Direct availability error budget burn; clients experiencing timed-out requests enforced by `ginmw.Timeout` or upstream ingress proxies.
+- **Triage Steps**:
+  1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Microservice APM](http://localhost:3000/d/microservice-apm) to correlate P99 latency spikes with HTTP 504 counts.
+  2. Inspect Tempo distributed traces for spans hitting the request timeout boundary (`context deadline exceeded`) to isolate slow SQL queries, lock contention, or stalled outbound HTTP calls.
+  3. Query Loki logs for `{service="$service"} |= "504" or |= "deadline exceeded"` and click through via `trace_id`.
+  4. Check database connection pool saturation, worker pool queue depth (`app_workerpool_queue_depth`), and container CPU throttling.
+- **Mitigation**:
+  - Scale service replicas horizontally if CPU or goroutine scheduling saturation is observed: `kubectl scale deployment/<service-name> --replicas=<N>`.
+  - Identify and mitigate slow downstream dependencies (verify `OutboundHTTPClientErrorRateHigh` and `CircuitBreakerOpen` alerts).
+  - Roll back any recent deployment that introduced unindexed database queries, missing outbound client timeouts, or lock contention.
+
+---
+
 ## 4. Frontend RUM & Runtime Error Alerts
 
 <a id="frontendunhandlederrorburst"></a>

@@ -3,7 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Module Code-Owner Agent Automated PR Review & Verification Engine
-# Repository: github.com/abeta-dev/cloud-native-observability (v0.5.1)
+# Repository: github.com/abeta-dev/cloud-native-observability (v0.5.2)
 # Compatible with Bash 3.2+ (macOS default bash & Ubuntu CI runners)
 # ==============================================================================
 
@@ -228,8 +228,8 @@ def evaluate_domain_rules(agent_id):
         else:
             with open(otel_cfg, "r", encoding="utf-8") as f:
                 content = f.read()
-            if "memory_limiter" not in content or "spanmetrics" not in content or "8889" not in content:
-                violations.append("OTel Collector config must include memory_limiter, spanmetrics, and :8889 exporter")
+            if "memory_limiter" not in content or "spanmetrics" not in content or "8889" not in content or "transform/pii_redaction" not in content:
+                violations.append("OTel Collector config must include memory_limiter, transform/pii_redaction, spanmetrics, and :8889 exporter")
         if not os.path.isfile(loki_cfg):
             violations.append("Missing deploy/docker-compose/loki/loki-config.yml")
         else:
@@ -618,7 +618,7 @@ md_lines = [
     "<!-- abeta-module-agent-review -->",
     f"## 🤖 Module Code-Owner Agent Review — {verdict_banner}",
     "",
-    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.5.1')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
+    f"**Repository**: `{config.get('repository', 'github.com/abeta-dev/cloud-native-observability')}` (`{config.get('version', 'v0.5.2')}`, `Go {config.get('go_version', '1.26.0')}`) · {pr_label}**Diff Range**: `{base_ref}...{head_ref}` · **Changed Files**: `{len(changed_files)}` · **Activated Module Agents**: `{len(results)}/{len(agents)}`",
     "",
     "### 📊 Module Code-Owner Agent Sign-Off Matrix",
     "",

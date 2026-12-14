@@ -1,88 +1,218 @@
 # Downstream Microservice Integration Guide
 
-This guide explains how to connect any microservice (specifically Go services using Abeta `go-libs` (`github.com/abeta-dev/go-libs`)) to this centralized Cloud-Native Observability platform.
+This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.9.0+`) — to this centralized Cloud-Native Observability platform (`v0.5.2`).
 
 ---
 
 ## 1. The Three Telemetry Pillars
 
-To achieve full observability, every service must provide:
-1. **Metrics**: Expose Prometheus OpenMetrics on `/metrics`.
-2. **Logs**: Output structured JSON to `stdout` with `trace_id` fields.
-3. **Traces**: Export OTLP spans over gRPC to the OpenTelemetry Collector on port `4317`.
+To achieve full cross-telemetry correlation across Prometheus, Loki, Tempo, and Grafana, every service must provide:
+
+1. **Metrics**: Expose Prometheus OpenMetrics on `/metrics` using canonical low-cardinality RED counters/histograms (`http_requests_total`, `http_request_duration_seconds_bucket`, `http_client_requests_total`).
+2. **Logs**: Emit structured JSON logs to `stdout` (or via OTLP HTTP/gRPC) with `trace_id` and `span_id` fields stored as Loki TSDB `v13` structured metadata — never as indexed stream labels — and with sensitive fields redacted before emission.
+3. **Traces**: Export OTLP spans to the OpenTelemetry Collector (`:4317` gRPC / `:4318` HTTP), where `memory_limiter`, `transform/pii_redaction`, and `spanmetrics` protect backend storage and derive RED metrics on `:8889`.
 
 ---
 
-## 2. Connecting `go-libs` Services in 3 Steps
+## 2. Required Docker Compose Config Volume Mounts
 
-### Step 1: Export OTLP Distributed Traces (`telemetry` + `ginmw.Telemetry`)
+When embedding this observability stack into a downstream repository's `docker-compose.yml`, mount **every** `rule_files` entry declared in `prometheus.yml` alongside the Collector, Loki, Tempo, and Grafana configuration files. Omitting any rule file mount causes Prometheus to fail rule loading on startup (enforced in this repository by `./scripts/check_docs_guardrails.sh`).
 
-Using `github.com/abeta-dev/go-libs/telemetry`, initialize the OpenTelemetry tracer provider and register W3C Trace Context propagation:
+```yaml
+services:
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
+      - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.98.0
+    volumes:
+      # Includes memory_limiter, transform/pii_redaction, spanmetrics, and servicegraph
+      - ./otel-collector/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+
+  loki:
+    image: grafana/loki:3.0.0
+    volumes:
+      - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    command: -config.file=/etc/loki/local-config.yaml
+
+  tempo:
+    image: grafana/tempo:2.4.1
+    volumes:
+      - ./tempo/tempo-config.yml:/etc/tempo.yaml:ro
+    command: ["-config.file=/etc/tempo.yaml"]
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+```
+
+---
+
+## 3. Canonical SLI, Timeout & Outbound HTTP Client Wiring (`go-libs`)
+
+Use `go-libs/telemetry`, `go-libs/ginmw`, and `go-libs/httpclient` together so every inbound request and outbound dependency call automatically aligns with the Canonical Availability SLI (`deploy/slo/canonical_sli.promql`), `HTTPRequestTimeoutSpike` (`status="504"`), and `OutboundHTTPClientErrorRateHigh` (`http_client_requests_total`).
+
+### Step 1: Initialize OTLP Distributed Tracing (`telemetry`)
 
 ```go
 package main
 
 import (
-    "context"
+	"context"
 
-    "github.com/abeta-dev/go-libs/ginmw"
-    "github.com/abeta-dev/go-libs/telemetry"
-    "github.com/gin-gonic/gin"
-    "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
-    sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"github.com/abeta-dev/go-libs/telemetry"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
 func initTracer(ctx context.Context) (*telemetry.TracerProvider, func(context.Context) error, error) {
-    // Create an instance-scoped TracerProvider configured with service metadata
-    tp, cleanup, err := telemetry.NewTracerProvider(
-        telemetry.WithServiceName("order-service"),
-        telemetry.WithServiceVersion("0.5.1"),
-        telemetry.WithEnvironment("production"),
-        telemetry.WithSampleRate(1.0),
-    )
-    if err != nil {
-        return nil, nil, err
-    }
+	// Create an instance-scoped TracerProvider configured with service metadata
+	tp, cleanup, err := telemetry.NewTracerProvider(
+		telemetry.WithServiceName("order-service"),
+		telemetry.WithServiceVersion("0.5.2"),
+		telemetry.WithEnvironment("production"),
+		telemetry.WithSampleRate(1.0),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
 
-    // Or connect an OTLP gRPC exporter to the OTel Collector DaemonSet on port 4317
-    exporter, err := otlptracegrpc.New(ctx,
-        otlptracegrpc.WithInsecure(),
-        otlptracegrpc.WithEndpoint("otel-collector:4317"),
-    )
-    if err != nil {
-        return nil, nil, err
-    }
-    otelTP := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter))
-    telemetry.InitProvider(otelTP)
-    return tp, cleanup, nil
+	// Export spans over OTLP gRPC to the OpenTelemetry Collector (:4317)
+	exporter, err := otlptracegrpc.New(ctx,
+		otlptracegrpc.WithInsecure(),
+		otlptracegrpc.WithEndpoint("otel-collector:4317"),
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	otelTP := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter))
+	telemetry.InitProvider(otelTP)
+	return tp, cleanup, nil
 }
 ```
 
-Attach the `ginmw.Telemetry` middleware to automatically extract/inject W3C `traceparent` headers and normalize route labels (`c.FullPath()`):
+### Step 2: Wire `ginmw.Telemetry`, `ginmw.Timeout`, `ginmw.REDMetricsHandler` & `httpclient.NewInstrumented`
+
 ```go
-router := gin.New()
-router.Use(ginmw.Telemetry("order-service"))
+package main
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/abeta-dev/go-libs/ginmw"
+	"github.com/abeta-dev/go-libs/httpclient"
+	"github.com/gin-gonic/gin"
+)
+
+func newRouter() (*gin.Engine, *http.Client) {
+	router := gin.New()
+	router.Use(gin.Recovery())
+
+	// 1. W3C Trace Context extraction/injection with normalized route labels (c.FullPath())
+	router.Use(ginmw.Telemetry("order-service"))
+
+	// 2. Canonical RED metrics (http_requests_total, http_request_duration_seconds_bucket)
+	//    Feeds deploy/slo/canonical_sli.promql, HighErrorRate, HighLatencyP99, and HTTPRequestTimeoutSpike.
+	redMetrics := ginmw.REDMetricsHandler("order-service")
+	router.Use(redMetrics.Middleware())
+	router.GET("/metrics", redMetrics.Handler())
+
+	// 3. Hard request timeout boundary -> emits HTTP 504 on deadline breach
+	//    Tracked by HTTPRequestTimeoutSpike (http_requests_total{status="504"}).
+	router.Use(ginmw.Timeout(10 * time.Second))
+
+	// 4. Outbound HTTP client instrumented with W3C trace propagation and RED counters
+	//    Emits http_client_requests_total{service, target, method, status}
+	//    tracked by OutboundHTTPClientErrorRateHigh.
+	outboundClient := httpclient.NewInstrumented(
+		httpclient.WithServiceName("order-service"),
+		httpclient.WithTarget("payment-gateway"),
+		httpclient.WithTimeout(5*time.Second),
+	)
+
+	return router, outboundClient
+}
 ```
 
-### Step 2: Structured JSON Logging with Trace Correlation (`logger` + `telemetry.StartSpan`)
+> **Cardinality Guardrail**: Always normalize route templates (`c.FullPath()`, e.g., `/api/v1/orders/:id`) and logical downstream `target` names (`payment-gateway`) — never raw URLs, query strings, or entity UUIDs — to prevent Prometheus TSDB series explosions.
 
-Ensure every log line contains `trace_id` using `telemetry.StartSpan` and `logger.FromContext(ctx)`:
+---
+
+## 4. Redacted Structured Logging with Loki-to-Tempo Trace Correlation (`go-libs/logger`)
+
+Combine `logger.NewRedactingHandler` and `logger.NewTraceContextHandler` so every `slog` JSON record:
+1. Scrubs sensitive keys (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and credential patterns **before** leaving the process (defense-in-depth alongside the OTel Collector's `transform/pii_redaction` edge processor).
+2. Automatically attaches `trace_id` and `span_id` from the active OpenTelemetry span in `ctx` so Loki TSDB `v13` indexes them as structured metadata and Grafana renders clickable **Logs → Tempo** hyperlinks.
+
 ```go
-ctx, span := telemetry.StartSpan(c.Request.Context(), "order-service", "process-order")
-defer span.End()
+package main
 
-logger.FromContext(ctx).InfoContext(ctx, "processing order request",
-    "order_id", "ord-9921",
-    "trace_id", span.SpanContext().TraceID().String(),
+import (
+	"log/slog"
+	"os"
+
+	"github.com/abeta-dev/go-libs/logger"
+	"github.com/abeta-dev/go-libs/telemetry"
+	"github.com/gin-gonic/gin"
 )
+
+func initStructuredLogger() *slog.Logger {
+	baseJSON := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	})
+
+	// Layer 1 (inner): Redact sensitive keys & Bearer/API-key patterns before serialization
+	redactingHandler := logger.NewRedactingHandler(baseJSON)
+
+	// Layer 2 (outer): Extract active OTel trace_id & span_id from ctx for Loki -> Tempo links
+	traceCorrelatedHandler := logger.NewTraceContextHandler(redactingHandler)
+
+	appLogger := slog.New(traceCorrelatedHandler).With(
+		"service", "order-service",
+		"environment", "production",
+	)
+	slog.SetDefault(appLogger)
+	return appLogger
+}
+
+func handleProcessOrder(c *gin.Context) {
+	ctx, span := telemetry.StartSpan(c.Request.Context(), "order-service", "process-order")
+	defer span.End()
+
+	// trace_id and span_id are automatically injected by NewTraceContextHandler;
+	// any sensitive attributes are scrubbed by NewRedactingHandler and OTel transform/pii_redaction.
+	logger.FromContext(ctx).InfoContext(ctx, "processing order request",
+		"order_id", "ord-9921",
+		"status", "accepted",
+	)
+
+	c.JSON(200, gin.H{"status": "accepted"})
+}
 ```
 
 **Result in Grafana**:
-When inspecting logs in Loki, Grafana automatically underlines the `trace_id` as a clickable hyperlink that opens the exact trace span in Grafana Tempo!
+When inspecting log lines in Loki (`{service="order-service"}`), `trace_id` is stored as TSDB `v13` structured metadata and automatically underlined as a clickable hyperlink that opens the exact distributed trace waterfall in Grafana Tempo.
 
-### Step 3: Kubernetes Metrics Scrape Contract (`ServiceMonitor`)
+---
 
-In the microservice Helm chart, enable `ServiceMonitor`:
+## 5. Kubernetes Metrics Scrape Contract (`ServiceMonitor`)
+
+In your microservice Helm chart, enable `ServiceMonitor` so Prometheus Operator scrapes `/metrics` automatically:
+
 ```yaml
 serviceMonitor:
   enabled: true
@@ -94,9 +224,9 @@ serviceMonitor:
 
 ---
 
-## 3. Local Development Integration
+## 6. Local Development Integration
 
-When testing locally using Docker Compose, point downstream services to:
-- **Metrics Scraper**: Prometheus auto-scrapes services defined in `deploy/docker-compose/prometheus/prometheus.yml`.
-- **Trace Exporter**: `localhost:4317` (gRPC) or `localhost:4318` (HTTP).
-- **Log Ingestion**: Loki endpoint at `http://localhost:3100/loki/api/v1/push` (or via OTel Collector OTLP HTTP/gRPC -> `http://loki:3100/otlp`).
+When testing locally using Docker Compose (`make up`), point downstream services to:
+- **Metrics Scraper**: Prometheus auto-scrapes targets configured in `deploy/docker-compose/prometheus/prometheus.yml` and evaluates all mounted alert suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`).
+- **Trace & Log Ingestion (OTLP)**: `localhost:4317` (gRPC) or `localhost:4318` (HTTP) via OpenTelemetry Collector (with `memory_limiter`, `transform/pii_redaction`, and `spanmetrics` active).
+- **Direct Log Push (optional)**: Loki endpoint at `http://localhost:3100/loki/api/v1/push` (OTel Collector OTLP ingestion via `http://loki:3100/otlp` is preferred so edge PII redaction is applied uniformly).

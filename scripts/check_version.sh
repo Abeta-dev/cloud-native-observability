@@ -26,11 +26,11 @@ if [ -z "$README_HEADER_VER" ]; then
   exit 1
 fi
 
-echo "   - Expected Version: v0.5.1"
+echo "   - Expected Version: v0.5.2"
 echo "   - CHANGELOG.md:     v$CHANGELOG_VER"
 echo "   - README.md Header: v$README_HEADER_VER"
 
-EXPECTED_VER="0.5.1"
+EXPECTED_VER="0.5.2"
 
 if [ "$CHANGELOG_VER" != "$EXPECTED_VER" ]; then
   echo "❌ Error: CHANGELOG.md version (v$CHANGELOG_VER) does not match expected version (v$EXPECTED_VER)"
@@ -321,8 +321,15 @@ EOF
 # ==============================================================================
 # Alertmanager Configuration Single-Source / Drift Gate
 # ==============================================================================
+PYTHON_YAML_BIN="python3"
+if ! "${PYTHON_YAML_BIN}" -c "import yaml" >/dev/null 2>&1; then
+  if [ -x "/usr/bin/python3" ] && /usr/bin/python3 -c "import yaml" >/dev/null 2>&1; then
+    PYTHON_YAML_BIN="/usr/bin/python3"
+  fi
+fi
+
 echo "🔔 Verifying Alertmanager configuration synchronization..."
-python3 - << 'EOF'
+"${PYTHON_YAML_BIN}" - << 'EOF'
 import yaml, sys
 
 try:
@@ -349,7 +356,7 @@ EOF
 # Canonical Availability SLI & Cross-Layer AST Equivalence Gate
 # ==============================================================================
 echo "📐 Verifying Canonical Availability SLI AST equivalence across layers..."
-python3 - << 'EOF'
+"${PYTHON_YAML_BIN}" - << 'EOF'
 import re, sys, yaml
 
 class BinaryOp:

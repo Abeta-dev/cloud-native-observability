@@ -55,3 +55,31 @@ groups:
           summary: "Worker pool queue near full capacity"
           description: "Worker pool queue depth exceeds 85% of total capacity on instance {{ $labels.instance }}."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#workerpoolqueuenearfull"
+
+  - name: http-resilience.alerts
+    rules:
+      # -------------------------------------------------------------------------
+      # 5. Outbound HTTP Client Errors (> 5% 5xx/transport error rate over 5m)
+      # -------------------------------------------------------------------------
+      - alert: OutboundHTTPClientErrorRateHigh
+        expr: sum(rate(http_client_requests_total{status=~"5..|error"}[5m])) by (service, target) / sum(rate(http_client_requests_total[5m])) by (service, target) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High outbound HTTP client error rate on {{ $labels.service }} -> {{ $labels.target }}"
+          description: "Outbound HTTP client 5xx/transport error rate from {{ $labels.service }} to {{ $labels.target }} exceeds 5% (0.05) over the last 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#outboundhttpclienterrorratehigh"
+
+      # -------------------------------------------------------------------------
+      # 6. Inbound HTTP Request Timeout Spike (> 1% HTTP 504 rate over 5m)
+      # -------------------------------------------------------------------------
+      - alert: HTTPRequestTimeoutSpike
+        expr: sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / sum(rate(http_requests_total[5m])) by (service, instance) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP 504 request timeout spike on {{ $labels.service }}"
+          description: "HTTP 504 request timeout rate exceeds 1% (0.01) over the last 5 minutes on {{ $labels.service }} ({{ $labels.instance }})."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#httprequesttimeoutspike"

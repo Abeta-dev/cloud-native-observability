@@ -138,6 +138,115 @@ for alert_file in deploy/docker-compose/prometheus/alerts*.yml; do
   fi
 done
 
+# 6b. Every rule_files entry in prometheus.yml must have a matching volume mount in docker-compose.yml
+if PROM_MOUNT_CHECK="$(python3 - <<'PYEOF' 2>&1
+import os, re, sys
+
+prom_cfg_path = "deploy/docker-compose/prometheus/prometheus.yml"
+compose_path = "deploy/docker-compose/docker-compose.yml"
+
+def parse_rule_files(path):
+    with open(path, "r", encoding="utf-8") as fp:
+        lines = fp.readlines()
+    entries = []
+    in_block = False
+    block_indent = 0
+    for raw in lines:
+        stripped = raw.split("#", 1)[0].rstrip()
+        if not stripped.strip():
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        m_inline = re.match(r"^\s*rule_files:\s*\[(.*)\]\s*$", stripped)
+        if m_inline:
+            for item in m_inline.group(1).split(","):
+                val = item.strip().strip("\"'")
+                if val:
+                    entries.append(val)
+            in_block = False
+            continue
+        if re.match(r"^\s*rule_files:\s*$", stripped):
+            in_block = True
+            block_indent = indent
+            continue
+        if in_block:
+            if indent <= block_indent and not stripped.lstrip().startswith("-"):
+                in_block = False
+                continue
+            m_item = re.match(r"^\s*-\s*(.+?)\s*$", stripped)
+            if m_item:
+                val = m_item.group(1).strip().strip("\"'")
+                if val:
+                    entries.append(val)
+    return entries
+
+def parse_prometheus_volumes(path):
+    with open(path, "r", encoding="utf-8") as fp:
+        lines = fp.readlines()
+    mounts = set()
+    in_prom = False
+    prom_indent = 0
+    in_vols = False
+    vols_indent = 0
+    for raw in lines:
+        stripped = raw.split("#", 1)[0].rstrip()
+        if not stripped.strip():
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        if not in_prom:
+            if re.match(r"^\s*prometheus:\s*$", stripped):
+                in_prom = True
+                prom_indent = indent
+            continue
+        if indent <= prom_indent:
+            break
+        if not in_vols:
+            if re.match(r"^\s*volumes:\s*$", stripped):
+                in_vols = True
+                vols_indent = indent
+            continue
+        if indent <= vols_indent and not stripped.lstrip().startswith("-"):
+            in_vols = False
+            continue
+        m_vol = re.match(r"^\s*-\s*(.+?)\s*$", stripped)
+        if m_vol:
+            spec = m_vol.group(1).strip().strip("\"'")
+            parts = spec.split(":")
+            if len(parts) >= 2:
+                mounts.add((os.path.normpath(parts[0]), os.path.normpath(parts[1])))
+    return mounts
+
+rule_files = parse_rule_files(prom_cfg_path)
+mounted_pairs = parse_prometheus_volumes(compose_path)
+
+errors = []
+if not rule_files:
+    errors.append(f"{prom_cfg_path} declares no rule_files entries")
+
+for rf in rule_files:
+    rf_clean = rf.lstrip("./")
+    disk_path = os.path.join("deploy/docker-compose/prometheus", rf_clean)
+    if not os.path.isfile(disk_path):
+        errors.append(f"rule_files entry '{rf}' does not exist on disk at {disk_path}")
+    expected_src = os.path.normpath(os.path.join("./prometheus", rf_clean))
+    expected_dst = os.path.normpath(os.path.join("/etc/prometheus", rf_clean))
+    dir_mounted = (os.path.normpath("./prometheus"), os.path.normpath("/etc/prometheus")) in mounted_pairs
+    if not dir_mounted and (expected_src, expected_dst) not in mounted_pairs:
+        errors.append(
+            f"prometheus.yml rule_files entry '{rf}' is missing volume mount "
+            f"'./prometheus/{rf_clean}:/etc/prometheus/{rf_clean}:ro' in {compose_path}"
+        )
+
+if errors:
+    print("\n".join(errors))
+    sys.exit(1)
+PYEOF
+)"; then
+  echo "   - Prometheus rule_files <-> docker-compose.yml volume mounts: verified ✅"
+else
+  fail_guard "Prometheus rule_files <-> docker-compose.yml volume mount mismatch:
+${PROM_MOUNT_CHECK}"
+fi
+
 for dash_file in deploy/docker-compose/grafana/dashboards/*.json; do
   [ -f "${dash_file}" ] || continue
   dash_name="$(basename "${dash_file}")"

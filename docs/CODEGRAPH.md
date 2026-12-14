@@ -1,8 +1,8 @@
-# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.5.1`)
+# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.5.2`)
 
 > **Step 5 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/*/SKILL.md` -> **`docs/CODEGRAPH.md`** -> targeted source reads only for verification).
 
-This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.5.1`, Go `1.26.0`).
+This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, OTel Collector edge PII redaction (`transform/pii_redaction`), Grafana dashboard metric bindings, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.5.2`, Go `1.26.0`).
 
 ---
 
@@ -52,7 +52,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | Artifact | Path | Enforced Contract |
 | :--- | :--- | :--- |
 | **Canonical Availability SLI** | `deploy/slo/canonical_sli.promql` | Single source of truth for HTTP `status=~"5.."` error ratio PromQL AST |
-| **Docker Compose Alerts** | `deploy/docker-compose/prometheus/alerts.yml` | Must match Canonical SLI AST (`./scripts/test_alerts.sh`) |
+| **Docker Compose Alerts** | `deploy/docker-compose/prometheus/alerts.yml` | Golden Signals (`ServiceDown`, `HighErrorRate` matching Canonical SLI AST, `HighLatencyP99`, `WorkerpoolQueueNearFull`) + HTTP Resilience (`OutboundHTTPClientErrorRateHigh`, `HTTPRequestTimeoutSpike`), mounted in `deploy/docker-compose/docker-compose.yml` & tested via `./scripts/test_alerts.sh` |
 | **Kubernetes SLO Alerts** | `deploy/kubernetes/alerts/slo-alerts.yaml` | 5 recording rules (`job:http_requests:error_rate_{5m,30m,1h,6h,3d}`) + `14.4x` (5m/1h), `6.0x` (30m/6h), `1.0x` (6h/3d) |
 | **Terraform Grafana Alerts** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | Must match Canonical SLI AST (`./scripts/check_version.sh`) |
 | **Alertmanager Config** | `deploy/kubernetes/alerts/alertmanager.yaml` | Semantically identical to `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` |
@@ -77,7 +77,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
-- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.5.1`)
+- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.5.2`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
 - **Terraform Root & Modules (`deploy/terraform/`)**:

@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-14
+
+Prometheus alert volume-mount fix & automated guardrail, OpenTelemetry Collector edge PII/credential redaction (`transform/pii_redaction`) across Docker Compose and Kubernetes Helm, outbound HTTP client & HTTP 504 request-timeout alerting with Promtool unit tests and incident runbooks, expanded `go-libs` downstream integration recipes, and synchronized `v0.5.2` ArgoCD manifests, docs portal, skills, and companion pins.
+
+### Fixed
+- compose: Mounted `./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro` and `./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro` into `cno-prometheus` in `deploy/docker-compose/docker-compose.yml` so every `rule_files` entry declared in `deploy/docker-compose/prometheus/prometheus.yml` loads cleanly on startup.
+- guardrails: Added an automated verification check in `scripts/check_docs_guardrails.sh` enforcing that every `rule_files` entry in `deploy/docker-compose/prometheus/prometheus.yml` exists on disk and has a matching volume mount in `deploy/docker-compose/docker-compose.yml`.
+
+### Added
+- otel: Added `transform/pii_redaction` edge PII & credential redaction processor to `deploy/docker-compose/otel-collector/otel-collector-config.yml` and `deploy/kubernetes/helm/otel-collector/values.yaml` (plus sampling overlays) scrubbing sensitive span/spanevent/log attribute keys (`authorization`, `cookie`, `password`, `passwd`, `token`, `secret`, `api_key`, `apikey`) and Bearer/credential patterns in attribute values and log bodies before exporting to Tempo or Loki.
+- alerts: Added `http-resilience.alerts` rules (`OutboundHTTPClientErrorRateHigh` and `HTTPRequestTimeoutSpike`) in `deploy/docker-compose/prometheus/alerts.yml`, Promtool unit tests in `deploy/docker-compose/prometheus/alerts-test.yaml`, and incident response SOPs in `docs/RUNBOOKS.md`.
+- docs: Expanded `docs/INTEGRATION_GUIDE.md` with copy-ready downstream consumer recipes for required Docker Compose config volume mounts, `go-libs/httpclient.NewInstrumented` + `ginmw.Timeout` + `ginmw.REDMetricsHandler` canonical SLI wiring, and `go-libs/logger.NewRedactingHandler` + `logger.NewTraceContextHandler` Loki-to-Tempo trace correlation.
+
+### Changed
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `Makefile`, `.github/module-agents.json`, `.github/workflows/release.yml`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests (`targetRevision: v0.5.2`), `scripts/check_version.sh`, and `scripts/module_agent_review.sh` to `v0.5.2`, and updated companion ecosystem pins (`go-libs v0.9.0`, `go-fintech-india v0.8.0`, `go-app-kit v0.10.0`).
+
 ## [0.5.1] - 2026-12-10
 
 Automated PR documentation, `llms.txt` parity, Prometheus alert/Promtool wiring, Grafana dashboard CodeGraph completeness, and zero-local-path guardrails (`scripts/check_docs_guardrails.sh`) wired into `scripts/check_version.sh`, plus synchronized `v0.5.1` ArgoCD GitOps manifests and documentation portals.

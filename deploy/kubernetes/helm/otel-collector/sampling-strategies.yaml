@@ -38,11 +38,11 @@ working_in_cluster_probabilistic:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
           exporters: [spanmetrics, servicegraph]
         traces/sampled:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, probabilistic_sampler, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, probabilistic_sampler, batch]
           exporters: [otlp/tempo]
 
 # --- Strategy 2: Tail-Based Multi-Rule Sampling (Recommended for Production) ---
@@ -94,11 +94,11 @@ working_in_cluster_tail_based:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
           exporters: [spanmetrics, servicegraph]
         traces/sampled:
           receivers: [otlp]
-          processors: [memory_limiter, k8sattributes, tail_sampling, batch]
+          processors: [memory_limiter, k8sattributes, transform/pii_redaction, tail_sampling, batch]
           exporters: [otlp/tempo]
 
 # ------------------------------------------------------------------------------

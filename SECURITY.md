@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-`cloud-native-observability` provides security updates for the current minor release series:
+`cloud-native-observability` provides security updates for the current minor release series (currently v0.5.2):
 
 | Version Series | Security Updates       | Status               |
 | -------------- | ---------------------- | -------------------- |
@@ -42,6 +42,7 @@ This repository adheres to strict cloud-native security principles:
 4. **Least-Privilege RBAC**: Prometheus and OpenTelemetry Collector ServiceAccounts have read-only cluster inspection permissions (`get`, `list`, `watch` on Pods, Services, Endpoints, and Nodes).
 5. **Container Hardening**: All demo and tooling containers run with `readOnlyRootFilesystem: true`, non-root execution (`runAsNonRoot: true`), and dropped capabilities (`drop: ["ALL"]`).
 6. **CI/CD Action Hardening**: All GitHub Actions automation workflows pin actions to immutable commit SHAs with minimum `permissions: read-all` scopes to defend against pipeline supply-chain compromise.
+7. **OTel Collector Edge PII & Credential Redaction**: Both Docker Compose (`deploy/docker-compose/otel-collector/otel-collector-config.yml`) and Kubernetes Helm (`deploy/kubernetes/helm/otel-collector/values.yaml`) pipelines enforce `transform/pii_redaction` to scrub sensitive attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential patterns before telemetry reaches Tempo or Loki.
 
 ---
 

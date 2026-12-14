@@ -16,11 +16,11 @@ config:
       # Pipeline 1: 100% of spans flow to connectors for accurate Golden Signals metrics
       traces:
         receivers: [otlp]
-        processors: [memory_limiter, k8sattributes, batch]
+        processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
         exporters: [spanmetrics, servicegraph]
 
       # Pipeline 2: 10% sampled spans flow to Tempo for backend storage cost reduction
       traces/sampled:
         receivers: [otlp]
-        processors: [memory_limiter, k8sattributes, probabilistic_sampler, batch]
+        processors: [memory_limiter, k8sattributes, transform/pii_redaction, probabilistic_sampler, batch]
         exporters: [otlp/tempo]

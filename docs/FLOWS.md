@@ -1,8 +1,8 @@
-# End-to-End Execution Flows — `cloud-native-observability` (`v0.5.1`)
+# End-to-End Execution Flows — `cloud-native-observability` (`v0.5.2`)
 
 > **Step 3 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> **`docs/FLOWS.md`** -> `skills/*/SKILL.md` -> `docs/CODEGRAPH.md` -> targeted source reads only for verification).
 
-This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.5.1`, Go `1.26.0`).
+This document traces the five core telemetry, SLO alerting, GitOps, Infrastructure-as-Code, and truth-gate flows across `github.com/abeta-dev/cloud-native-observability` (`v0.5.2`, Go `1.26.0`).
 
 ---
 
@@ -12,7 +12,8 @@ This document traces the five core telemetry, SLO alerting, GitOps, Infrastructu
 flowchart LR
     App["Instrumented Service\n(demo-app or go-libs service)"] -->|"OTLP gRPC :4317 / HTTP :4318\n(Traces + Structured Logs)"| Lim["OTel Collector\n1. memory_limiter (FIRST)"]
     App -->|"GET /metrics"| Prom["Prometheus\n(App RED + Runtime Metrics)"]
-    Lim --> Batch["2. batch processor"]
+    Lim --> Redact["2. transform/pii_redaction\n(Scrub credentials & PII)"]
+    Redact --> Batch["3. batch processor"]
     Batch -->|Traces| Tempo["Grafana Tempo\n(Distributed Traces)"]
     Batch -->|spanmetrics connector| SpanM["Collector :8889\ntraces_spanmetrics_calls_total\ntraces_spanmetrics_duration_milliseconds_bucket"]
     SpanM -->|Scrape| Prom
@@ -24,6 +25,7 @@ flowchart LR
 
 ### Flow Invariants
 - **`memory_limiter` is always the first processor** in every OTel Collector pipeline (`traces`, `metrics`, `logs`) to prevent OOM cascades under traffic bursts.
+- **Edge PII & credential redaction (`transform/pii_redaction`)** scrubs sensitive span, span-event, and log attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential patterns in attribute values and log bodies before export to Tempo or Loki.
 - **Loki TSDB `v13` cardinality guardrail**: High-cardinality IDs (`trace_id`, `span_id`, `request_id`) flow into Loki **structured metadata**, never into indexed stream labels.
 - **Spanmetrics contract**: RED latency and call metrics from traces are exported on `:8889` as `traces_spanmetrics_calls_total` and `traces_spanmetrics_duration_milliseconds_bucket`.
 
@@ -50,7 +52,7 @@ flowchart TD
 
 ## 3. Kubernetes GitOps Delivery Flow (ArgoCD App-of-Apps + Helm Overlays)
 
-1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.5.1`.
+1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.5.2`.
 2. Child `Application` manifests under `deploy/kubernetes/argocd/apps/` reconcile:
    - `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana)
    - `loki`, `tempo`, `opentelemetry-collector`
@@ -72,6 +74,6 @@ flowchart TD
 1. `./scripts/check_secrets.sh` — TruffleHog verified git history + static secret/DSN scan.
 2. `./scripts/check_leaf_imports.sh` — Confirms `deploy/docker-compose/demo-app` remains 100% pure Go standard library (`0` third-party dependencies).
 3. `./scripts/check_deprecation.sh` — Enforces strict `N + 2` deprecation window formatting.
-4. `./scripts/check_version.sh` — Validates `v0.5.1` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Grafana dashboard metric catalogs, and documentation claims.
+4. `./scripts/check_version.sh` — Validates `v0.5.2` parity across `README.md`, `CHANGELOG.md`, `AGENTS.md`, `skills/*/SKILL.md`, ArgoCD manifests, Prometheus alert volume mounts, Grafana dashboard metric catalogs, and documentation claims.
 5. `./scripts/test_alerts.sh` — Validates PromQL AST equivalence and Alertmanager standalone/Helm parity.
 6. `(cd deploy/docker-compose/demo-app && go test -race -cover ./...)` — Enforces `100.0%` statement coverage with zero data races.
