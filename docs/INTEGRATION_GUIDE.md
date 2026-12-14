@@ -1,6 +1,6 @@
 # Downstream Microservice Integration Guide
 
-This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.9.0+`) — to this centralized Cloud-Native Observability platform (`v0.6.0`).
+This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.10.0+`) — to this centralized Cloud-Native Observability platform (`v0.6.0`).
 
 ---
 
