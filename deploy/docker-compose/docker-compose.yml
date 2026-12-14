@@ -10,6 +10,7 @@ services:
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
       - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
+      - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"

@@ -1,0 +1,91 @@
+# OpenTelemetry Collector Configuration — Single-Node Host-Loopback VPS Profile
+# All receivers, exporters, health checks, and internal metrics bind strictly to 127.0.0.1.
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+      http:
+        endpoint: 127.0.0.1:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: "otel-collector"
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 192
+    spike_limit_mib: 48
+  batch:
+    timeout: 1s
+    send_batch_size: 1024
+  resource:
+    attributes:
+      - key: "environment"
+        value: "single-node-vps"
+        action: "insert"
+
+exporters:
+  otlp/tempo:
+    endpoint: 127.0.0.1:4320
+    tls:
+      insecure: true
+  otlphttp/loki:
+    endpoint: http://127.0.0.1:3100/otlp
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 127.0.0.1:8889
+    namespace: traces_spanmetrics
+
+connectors:
+  spanmetrics:
+    histogram:
+      unit: ms
+      explicit:
+        buckets: [2ms, 4ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
+    dimensions:
+      - name: http.status_code
+      - name: http.method
+      - name: http.route
+    dimensions_cache_size: 1000
+    aggregation_temporality: "AGGREGATION_TEMPORALITY_CUMULATIVE"
+    metrics_flush_interval: 15s
+
+  servicegraph:
+    latency_histogram_buckets: [2ms, 4ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
+    dimensions:
+      - http.method
+    store:
+      ttl: 2s
+      max_items: 1000
+
+extensions:
+  health_check:
+    endpoint: 127.0.0.1:13133
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource]
+      exporters: [otlp/tempo, spanmetrics, servicegraph]
+    metrics:
+      receivers: [otlp, prometheus, spanmetrics, servicegraph]
+      processors: [memory_limiter, batch, resource]
+      exporters: [prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch, resource]
+      exporters: [otlphttp/loki]
+  telemetry:
+    logs:
+      level: "info"
+    metrics:
+      address: "127.0.0.1:8888"

@@ -1,6 +1,6 @@
 # Downstream Microservice Integration Guide
 
-This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.9.0+`) — to this centralized Cloud-Native Observability platform (`v0.5.2`).
+This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.9.0+`) — to this centralized Cloud-Native Observability platform (`v0.6.0`).
 
 ---
 
@@ -82,7 +82,7 @@ func initTracer(ctx context.Context) (*telemetry.TracerProvider, func(context.Co
 	// Create an instance-scoped TracerProvider configured with service metadata
 	tp, cleanup, err := telemetry.NewTracerProvider(
 		telemetry.WithServiceName("order-service"),
-		telemetry.WithServiceVersion("0.5.2"),
+		telemetry.WithServiceVersion("0.6.0"),
 		telemetry.WithEnvironment("production"),
 		telemetry.WithSampleRate(1.0),
 	)

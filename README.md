@@ -1,4 +1,4 @@
-# cloud-native-observability · v0.5.2
+# cloud-native-observability · v0.6.0
 
 > **Note on Repository History**: History reconstructed on 2026-09-11; see [CHANGELOG.md](CHANGELOG.md) for the real feature timeline.
 
@@ -123,6 +123,12 @@ The platform automatically provisions production-grade Grafana dashboards with z
    - Uncaught JS errors by `error_kind`, browser main-thread freezes (> 1500ms P95), client-observed API 4xx/5xx ratio, and RUM ingest throughput.
 6. **Transactional Outbox & CDC Health** (`outbox-cdc-health.json`):
    - Outbox pending queue depth, worker drain rate, dead-letter events (15m window), and CDC replication lag seconds.
+7. **Go Runtime, Workers, Cache & Circuit Breakers** (`go-runtime-workers-cache.json`):
+   - Go heap alloc/in-use/sys (`go_memstats_*`), GC pause duration & cycle rate (`go_gc_duration_seconds`), goroutine count (`go_goroutines`), bounded worker queue depth (`app_worker_queue_depth`), typed cache hit ratio (`app_cache_hits_total` / `app_cache_requests_total`), and circuit breaker states (`app_circuit_breaker_state`).
+8. **Database Pool, Storage Capacity & Object Storage** (`database-pool-storage.json`):
+   - Database connection pool saturation (`db_pool_checked_out` / `db_pool_max_open`), query P95 latency (`db_query_duration_seconds_bucket`), storage capacity with 14-day `predict_linear` forecast (`db_storage_used_bytes` / `db_storage_quota_bytes`), and object-storage operation rate, errors, and P95 latency.
+9. **VPS Host & Reverse-Proxy Edge Telemetry** (`vps-host-edge-proxy.json`):
+   - `node_exporter` CPU, memory, root filesystem saturation with 14-day forecast, open file descriptors, and TCP established connections alongside reverse-proxy edge RPS, status classes, P95 latency, and upstream health.
 
 ---
 
@@ -189,7 +195,7 @@ Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`
 
 ## 🔔 Golden Signals & Microservice Alerting Rules
 
-In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, frontend RUM telemetry, and transactional outbox / CDC replication in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml), [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml), and [`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`](deploy/docker-compose/prometheus/alerts-outbox-cdc.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
+In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, frontend RUM telemetry, transactional outbox / CDC replication, and single-node host, Go runtime, database pool, storage quota, and volume-gated low-traffic SLO protection in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml), [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml), [`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`](deploy/docker-compose/prometheus/alerts-outbox-cdc.yml), and [`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`](deploy/docker-compose/prometheus/alerts-infra-runtime.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
 
 | Alert | Condition / PromQL | Severity | Golden Signal | Action |
 |---|---|:---:|:---:|---|
@@ -205,6 +211,24 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `TransactionalOutboxBacklogHigh` | `sum(outbox_pending_events) by (service_name) > 1000` for 5m | `warning` | Saturation (Outbox) | Slack notification; scale `outbox-worker` & inspect queue |
 | `TransactionalOutboxDeadLetterSpike` | `sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5` | `critical` | Errors (Outbox) | Immediate page; inspect dead-letter events & replay |
 | `CDCReplicationLagHigh` | `max(cdc_replication_lag_seconds) by (service_name, connector) > 30` for 5m | `critical` | Latency (CDC) | Immediate page; verify replication slot & connector health |
+| `LowTrafficHighErrorBurst` | Volume-gated 5xx ratio `> 5%` with `>= 30` req/5m and `>= 3` errors/5m for 2m | `warning` | Errors (SLO Guard) | Slack notification; suppresses low-RPS false positives |
+| `HostCPUUsageHigh` / `HostMemoryUsageHigh` | Host CPU `> 90%` / Memory `> 85%` for 5m | `warning` | Saturation (Host) | Inspect `vps-host-edge-proxy.json` & host container limits |
+| `HostDiskUsageWarning` / `HostDiskUsageCritical` / `HostDiskWillFillIn14d` | Root FS `> 80%` / `> 90%` or 14d `predict_linear` exhaustion | `warning` / `critical` | Saturation (Disk) | Prune container images/logs, verify TSDB caps, or expand disk |
+| `GoGoroutineLeak` | `go_goroutines > 2000` for 5m | `warning` | Saturation (Runtime) | Inspect `go-runtime-workers-cache.json` & `pprof/goroutine` |
+| `DBConnectionPoolSaturation` | `db_pool_checked_out / db_pool_max_open > 0.85` for 5m | `warning` | Saturation (DB) | Inspect `database-pool-storage.json` & slow queries |
+| `DBStorageQuotaWarning` / `DBStorageQuotaCritical` | `db_storage_used_bytes / db_storage_quota_bytes > 0.80` / `0.90` | `warning` / `critical` | Saturation (DB) | Archive stale data or expand database storage quota |
+| `CircuitBreakerOpen` | `app_circuit_breaker_state == 2` for 1m | `critical` | Availability | Inspect downstream dependency outage & fallback paths |
+
+---
+
+## 🖥️ Single-Node Host-Loopback VPS Deployment
+
+For single-host Linux VPS (`linux/arm64` & `linux/amd64`) production deployments, use [`deploy/docker-compose/docker-compose.single-node.yml`](deploy/docker-compose/docker-compose.single-node.yml):
+- Runs OTel Collector, Prometheus, Loki TSDB `v13`, Tempo, Alertmanager, Grafana, and `node-exporter` strictly on `127.0.0.1` (`network_mode: host`) with **zero public telemetry ports**.
+- Enforces hard container memory caps totaling **`2,112 MiB` (~2.06 GiB)** and bounded disk retention (`15d` / `2 GB` Prometheus, `14d` Loki, `7d` Tempo).
+- Secures Grafana exclusively via reverse-proxy `forward_auth` Auth-Proxy SSO (`GF_AUTH_PROXY_ENABLED=true`, stripping client `X-WEBAUTH-*` headers, zero static passwords).
+
+See [`docs/SINGLE_NODE_VPS_GUIDE.md`](docs/SINGLE_NODE_VPS_GUIDE.md) and [`docs/adr/0004-single-node-host-loopback-lgtm.md`](docs/adr/0004-single-node-host-loopback-lgtm.md) for Caddy/NGINX `forward_auth` templates and operations runbooks.
 
 ---
 
@@ -259,12 +283,14 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 ├── ARCHITECTURE.md                  # Detailed architectural specification
 ├── Makefile                         # Platform automation (up, down, traffic, lint)
 ├── deploy/
-│   ├── docker-compose/              # Local multi-service platform sandbox
-│   │   ├── docker-compose.yml       # Prometheus + Loki + Tempo + OTel + Grafana
-│   │   ├── grafana/                 # Datasources & dashboards provisioning
+│   ├── docker-compose/              # Local sandbox & single-node VPS LGTM profiles
+│   │   ├── docker-compose.yml       # Local sandbox: Prometheus + Loki + Tempo + OTel + Grafana
+│   │   ├── docker-compose.single-node.yml # Hardened 127.0.0.1 VPS profile (~2.06 GiB cap + node-exporter)
+│   │   ├── single-node/             # Loopback-only OTel, Prometheus, Loki, Tempo & Grafana configs
+│   │   ├── grafana/                 # Datasources & 9 pre-provisioned dashboards
 │   │   ├── loki/                    # Loki TSDB configuration
 │   │   ├── otel-collector/          # OTLP pipeline gateway configuration
-│   │   ├── prometheus/              # Scrape jobs & alert rules (alerts.yml, alerts-rum.yml, alerts-outbox-cdc.yml)
+│   │   ├── prometheus/              # Scrape jobs & alert suites (alerts.yml, alerts-rum.yml, alerts-outbox-cdc.yml, alerts-infra-runtime.yml)
 │   │   ├── tempo/                   # Distributed tracing configuration
 │   │   └── traffic-generator/       # Synthetic microservice traffic simulator
 │   ├── kubernetes/                  # Production GitOps infrastructure
@@ -277,12 +303,14 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 │       ├── modules/                 # Storage, Kubernetes, and Grafana modules
 │       └── README.md                # Decision framework & deployment runbook
 └── docs/
+    ├── adr/                         # Architecture Decision Records (0001, 0004)
     ├── FRONTEND_RUM_TELEMETRY.md    # Browser RUM OTLP ingest, PII scrubbing & SLOs
     ├── INTEGRATION_GUIDE.md         # Microservice connection tutorial (go-libs)
     ├── OUTBOX_CDC_OBSERVABILITY.md  # Transactional outbox & CDC metrics, alerts & SLOs
     ├── RUNBOOKS.md                  # SRE incident response runbooks
     ├── SAMPLING_STRATEGIES.md       # OpenTelemetry trace sampling strategies guide
-    ├── SLO_DESIGN.md                # Mathematical error budget calculation guide
+    ├── SINGLE_NODE_VPS_GUIDE.md     # Single-node host-loopback VPS LGTM & Auth-Proxy SSO guide
+    ├── SLO_DESIGN.md                # Mathematical error budget & volume-gated SLO guide
     ├── TERRAFORM_GUIDE.md           # Observability as Code architecture & drift runbook
     └── VERSIONING.md                # SemVer stability matrix & N+2 deprecation policy
 ```
@@ -305,7 +333,7 @@ See the full [Integration Guide](docs/INTEGRATION_GUIDE.md) for copy-paste recip
 | **[`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs)** | Foundational Go infrastructure packages (v0.9.0) (`httpclient`, `compress` Brotli/Gzip, `ginmw`, `circuitbreaker`, `retry`, `ratelimit`, `workerpool`, `cache`, `telemetry`, `logger`, `db`, `rbac`, `jwks`) | [abeta-dev.github.io/go-libs](https://abeta-dev.github.io/go-libs/) | [pkg.go.dev/github.com/abeta-dev/go-libs](https://pkg.go.dev/github.com/abeta-dev/go-libs) |
 | **[`github.com/abeta-dev/go-fintech-india`](https://github.com/abeta-dev/go-fintech-india)** | Zero-dependency India FinTech & statutory compliance engine (v0.8.0: exact int64 paise Money, GST/TDS, EPF/ESIC, Form 24Q, Tally XML, PII redaction, GSTIN, PAN, Aadhaar, IFSC, UPI, webhooks) | [abeta-dev.github.io/go-fintech-india](https://abeta-dev.github.io/go-fintech-india/) | [pkg.go.dev/github.com/abeta-dev/go-fintech-india](https://pkg.go.dev/github.com/abeta-dev/go-fintech-india) |
 | **[`github.com/abeta-dev/go-app-kit`](https://github.com/abeta-dev/go-app-kit)** | Enterprise application workflow engines (v0.10.0: transactional outbox, multi-channel notifications with 24h cascade router, audit trails, streaming CSV export, Chromium/pure-Go PDF, local/cloud storage, flock/distributed scheduler, expirywatch, consent) | [abeta-dev.github.io/go-app-kit](https://abeta-dev.github.io/go-app-kit/) | [pkg.go.dev/github.com/abeta-dev/go-app-kit](https://pkg.go.dev/github.com/abeta-dev/go-app-kit) |
-| **[`github.com/abeta-dev/cloud-native-observability`](https://github.com/abeta-dev/cloud-native-observability)** | Production OpenTelemetry + LGTM (`Loki`, `Grafana`, `Tempo`, `Prometheus`) platform (v0.5.2), OTel Collector edge PII redaction, Frontend RUM & Outbox/CDC observability, HTTP resilience & Google SRE burn-rate SLO alerts, ArgoCD GitOps & Terraform IaC | [abeta-dev.github.io/cloud-native-observability](https://abeta-dev.github.io/cloud-native-observability/) | [pkg.go.dev/github.com/abeta-dev/cloud-native-observability](https://pkg.go.dev/github.com/abeta-dev/cloud-native-observability) |
+| **[`github.com/abeta-dev/cloud-native-observability`](https://github.com/abeta-dev/cloud-native-observability)** | Production OpenTelemetry + LGTM (`Loki`, `Grafana`, `Tempo`, `Prometheus`) platform (v0.6.0), OTel Collector edge PII redaction, Single-Node VPS profile, 9 Grafana dashboards, Frontend RUM, Outbox/CDC, HTTP resilience & Runtime/Host alerts, Google SRE burn-rate SLOs, ArgoCD GitOps & Terraform IaC | [abeta-dev.github.io/cloud-native-observability](https://abeta-dev.github.io/cloud-native-observability/) | [pkg.go.dev/github.com/abeta-dev/cloud-native-observability](https://pkg.go.dev/github.com/abeta-dev/cloud-native-observability) |
 
 ---
 

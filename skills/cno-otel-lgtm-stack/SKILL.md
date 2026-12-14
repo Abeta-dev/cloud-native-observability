@@ -1,18 +1,18 @@
 ---
 name: cno-otel-lgtm-stack
-description: OpenTelemetry Collector spanmetrics, edge PII redaction, Prometheus, Loki TSDB v13, Tempo, and Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.5.2).
+description: OpenTelemetry Collector spanmetrics, edge PII redaction, Prometheus, Loki TSDB v13, Tempo, single-node host-loopback VPS profile, and 9 Grafana dashboard configuration patterns for github.com/abeta-dev/cloud-native-observability (v0.6.0).
 ---
 
-# `cno-otel-lgtm-stack` Subskill (`v0.5.2`)
+# `cno-otel-lgtm-stack` Subskill (`v0.6.0`)
 
 Key configuration paths:
-- `compose.yaml` & `deploy/docker-compose/docker-compose.yml`
+- `compose.yaml`, `deploy/docker-compose/docker-compose.yml`, & `deploy/docker-compose/docker-compose.single-node.yml` (`deploy/docker-compose/single-node/`, `docs/SINGLE_NODE_VPS_GUIDE.md`)
 - `deploy/docker-compose/otel-collector/otel-collector-config.yml` & `deploy/kubernetes/helm/otel-collector/values.yaml`
 - `deploy/docker-compose/prometheus/prometheus.yml`
 - `deploy/docker-compose/loki/loki-config.yml` & `deploy/kubernetes/helm/loki/values.yaml`
 - `deploy/docker-compose/tempo/tempo-config.yml` & `deploy/kubernetes/helm/tempo/values.yaml`
 - `deploy/docker-compose/grafana/provisioning/datasources/datasources.yml`
-- `deploy/docker-compose/grafana/dashboards/microservice-apm.json`, `deploy/docker-compose/grafana/dashboards/platform-overview.json`, & `deploy/docker-compose/grafana/dashboards/logs-explorer.json`
+- `deploy/docker-compose/grafana/dashboards/{microservice-apm,platform-overview,logs-explorer,microservice-golden-signals,frontend-rum-errors,outbox-cdc-health,go-runtime-workers-cache,database-pool-storage,vps-host-edge-proxy}.json`
 
 ## 1. OpenTelemetry Collector Pipeline (`deploy/docker-compose/otel-collector/otel-collector-config.yml`)
 

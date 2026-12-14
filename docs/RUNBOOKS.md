@@ -175,7 +175,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="circuit-breaker-open"></a>
 <a id="circuitbreakeropen"></a>
 ### `CircuitBreakerOpen`
-- **Severity**: `warning` (Slack Alert / Investigation)
+- **Severity**: `critical` (Immediate Page / Investigation)
 - **Condition**: Outbound dependency circuit breaker has tripped to the OPEN state (`app_circuit_breaker_state == 2`).
 - **Target SLA Impact**: Degraded application feature availability; fallback behavior or degraded responses served to clients.
 - **Triage Steps**:
@@ -311,3 +311,141 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 - **Mitigation**:
   - Restart or scale the stalled CDC connector task and confirm WAL retention headroom on primary storage.
   - Check downstream sink backpressure (object storage, message broker, or analytical store).
+
+---
+
+## 6. Runtime, Database Pool, Storage & Host Infrastructure Alerts
+
+<a id="lowtraffichigherrorburst"></a>
+### `LowTrafficHighErrorBurst`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Volume-gated HTTP 5xx error ratio exceeds `5%` (`> 0.05`) over 5 minutes with at least `30` total requests and `3` HTTP 5xx responses for more than 2 minutes.
+- **Target SLA Impact**: Active error burst on a moderate- or low-traffic service that has cleared noise-suppression floors.
+- **Triage Steps**:
+  1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Logs Explorer](http://localhost:3000/d/logs-explorer) filtered to the affected `service`.
+  2. Inspect Tempo traces for failing HTTP 5xx spans and check upstream dependencies or recent deployments.
+- **Mitigation**:
+  - Roll back any recently deployed revision correlated with the spike.
+  - Verify downstream database, cache, and external API health.
+
+---
+
+<a id="hostcpuusagehigh"></a>
+### `HostCPUUsageHigh`
+- **Severity**: `warning` (Slack Alert / Capacity Investigation)
+- **Condition**: Host CPU utilization exceeds `90%` (`100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100 > 90`) for more than 5 minutes.
+- **Target SLA Impact**: Increased request scheduling latency, tail-latency spikes, and potential health-check timeouts on single-node hosts.
+- **Triage Steps**:
+  1. Open the [VPS Host & Reverse-Proxy Edge](http://localhost:3000/d/vps-host-edge-proxy) dashboard and inspect `Host CPU Breakdown by Mode` (`user`, `system`, `iowait`).
+  2. Run `top -b -n 1 | head -n 25` or `docker stats --no-stream` on the host to isolate the offending container or process.
+- **Mitigation**:
+  - Shed or rate-limit abnormal edge traffic at the reverse proxy if CPU saturation is load-driven.
+  - Profile hot Go services via `pprof` or scale host compute capacity if baseline utilization remains elevated.
+
+---
+
+<a id="hostmemoryusagehigh"></a>
+### `HostMemoryUsageHigh`
+- **Severity**: `warning` (Slack Alert / Capacity Investigation)
+- **Condition**: Host memory utilization exceeds `85%` (`100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 85`) for more than 5 minutes.
+- **Target SLA Impact**: Risk of kernel OOM killer terminating application or telemetry containers.
+- **Triage Steps**:
+  1. Open [VPS Host & Reverse-Proxy Edge](http://localhost:3000/d/vps-host-edge-proxy) and [Go Runtime, Workers, Cache & Circuit Breakers](http://localhost:3000/d/go-runtime-workers-cache).
+  2. Check container RSS against configured memory caps (`docker stats --no-stream`) and inspect kernel OOM logs (`dmesg -T | grep -i oom`).
+- **Mitigation**:
+  - Enforce container memory caps (`deploy.resources.limits.memory`) and Go soft memory limits (`GOMEMLIMIT`).
+  - Reduce Prometheus/Loki/Tempo ingestion cardinality or retention windows if telemetry backends consume excessive RAM.
+
+---
+
+<a id="hostdiskusagewarning"></a>
+### `HostDiskUsageWarning`
+- **Severity**: `warning` (Slack Alert / Maintenance)
+- **Condition**: Host root filesystem utilization exceeds `80%` for more than 5 minutes.
+- **Target SLA Impact**: Approaching disk pressure; WAL writes and container image pulls will fail if unchecked.
+- **Triage Steps**:
+  1. Inspect [VPS Host & Reverse-Proxy Edge](http://localhost:3000/d/vps-host-edge-proxy) for root filesystem headroom and growth trend.
+  2. Identify largest directories via `df -h /` and `du -xh --max-depth=2 /var/lib/docker /var/log`.
+- **Mitigation**:
+  - Prune unused container images and build caches (`docker image prune -f`) and verify log rotation caps (`max-size`, `max-file`).
+  - Verify Prometheus (`--storage.tsdb.retention.size`), Loki (`retention_period`), and Tempo (`block_retention`) caps are active.
+
+---
+
+<a id="hostdiskusagecritical"></a>
+### `HostDiskUsageCritical`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Host root filesystem utilization exceeds `90%` for more than 5 minutes.
+- **Target SLA Impact**: Imminent disk exhaustion causing database write failures, WAL corruption risk, and container crashes.
+- **Triage Steps**:
+  1. Immediately inspect free space and open deleted files (`df -h /`, `lsof +L1`).
+  2. Verify whether application logs, container overlayfs layers, or telemetry TSDB blocks caused the spike.
+- **Mitigation**:
+  - Free emergency disk space immediately by pruning unused images/containers and rotating oversized logs.
+  - Expand the underlying block volume and resize the filesystem before clearing the incident.
+
+---
+
+<a id="hostdiskwillfillin14d"></a>
+### `HostDiskWillFillIn14d`
+- **Severity**: `warning` (Capacity Planning Ticket)
+- **Condition**: Linear regression over the last 6 hours (`predict_linear(node_filesystem_avail_bytes[6h], 14 * 86400) <= 0`) predicts root filesystem exhaustion within 14 days while free space is already below `35%`.
+- **Target SLA Impact**: Proactive capacity warning before reaching critical disk thresholds.
+- **Triage Steps**:
+  1. Open `Root Filesystem Available Headroom & 14-Day Forecast` on [VPS Host & Reverse-Proxy Edge](http://localhost:3000/d/vps-host-edge-proxy).
+  2. Correlate disk consumption growth with Prometheus TSDB size, Loki chunks, Tempo blocks, or application storage growth.
+- **Mitigation**:
+  - Tune telemetry retention limits or schedule a maintenance window to expand the host volume.
+
+---
+
+<a id="gogoroutineleak"></a>
+### `GoGoroutineLeak`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Active Go goroutines (`go_goroutines`) exceed `2000` for more than 5 minutes.
+- **Target SLA Impact**: Unbounded goroutine growth increases heap allocation, GC pause duration, and eventual OOM crashes.
+- **Triage Steps**:
+  1. Open [Go Runtime, Workers, Cache & Circuit Breakers](http://localhost:3000/d/go-runtime-workers-cache) to correlate goroutine count with heap usage, worker queue depth, and GC pauses.
+  2. Capture a goroutine profile (`curl http://127.0.0.1:6060/debug/pprof/goroutine?debug=2`) from the loopback admin endpoint to identify blocked channels, missing context timeouts, or unclosed HTTP response bodies.
+- **Mitigation**:
+  - Restart the leaking instance gracefully if memory headroom is tightening, then fix the missing context cancellation or unbounded spawn in code.
+
+---
+
+<a id="dbconnectionpoolsaturation"></a>
+### `DBConnectionPoolSaturation`
+- **Severity**: `warning` (Slack Alert / Investigation)
+- **Condition**: Database connection pool utilization (`db_pool_checked_out / db_pool_max_open`) exceeds `85%` for more than 5 minutes.
+- **Target SLA Impact**: Request queuing, elevated P95/P99 latency, and cascading HTTP 503/504 timeouts.
+- **Triage Steps**:
+  1. Open [Database Pool, Storage Capacity & Object Storage](http://localhost:3000/d/database-pool-storage) and compare `DB Pool Checked-Out vs Max Open Connections` with `DB Query Latency P95 by Operation`.
+  2. Inspect database active queries and lock waits for slow unindexed scans or long-running transactions holding connections open.
+- **Mitigation**:
+  - Terminate or optimize long-running blocking queries and enforce strict per-query context timeouts.
+  - Tune `MaxOpenConns`, `MaxIdleConns`, and connection pooler limits (e.g., PgBouncer) within database server connection caps.
+
+---
+
+<a id="dbstoragequotawarning"></a>
+### `DBStorageQuotaWarning`
+- **Severity**: `warning` (Slack Alert / Capacity Ticket)
+- **Condition**: Database storage utilization (`db_storage_used_bytes / db_storage_quota_bytes`) exceeds `80%` for more than 10 minutes.
+- **Target SLA Impact**: Approaching managed database storage ceiling; automated writes may throttle or fail once full.
+- **Triage Steps**:
+  1. Inspect `Database Storage Capacity & 14-Day Linear Forecast` on [Database Pool, Storage Capacity & Object Storage](http://localhost:3000/d/database-pool-storage).
+  2. Audit largest tables/collections, dead tuples/bloat, and unpruned retention tables.
+- **Mitigation**:
+  - Run retention cleanup/archival jobs, execute vacuum/compaction where appropriate, or schedule a storage quota expansion.
+
+---
+
+<a id="dbstoragequotacritical"></a>
+### `DBStorageQuotaCritical`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Database storage utilization (`db_storage_used_bytes / db_storage_quota_bytes`) exceeds `90%` for more than 5 minutes.
+- **Target SLA Impact**: Imminent database read-only transition or write rejections affecting core service availability.
+- **Triage Steps**:
+  1. Confirm growth velocity and remaining bytes on [Database Pool, Storage Capacity & Object Storage](http://localhost:3000/d/database-pool-storage).
+  2. Identify runaway insert/audit/outbox tables consuming quota.
+- **Mitigation**:
+  - Immediately expand the database storage tier/quota and purge or archive stale non-critical records to restore safe headroom (< 75%).

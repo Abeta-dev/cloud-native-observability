@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-14
+
+Single-node host-loopback VPS LGTM observability profile (`linux/arm64` & `linux/amd64`, ~2.06 GiB container memory budget, reverse-proxy `forward_auth` Grafana Auth-Proxy SSO), three new generic production Grafana dashboards (Go runtime/workers/cache, database pool/storage capacity, and VPS host/edge proxy), generic runtime/DB/host/volume-gated SLO Prometheus alert rules with full Promtool firing & non-firing unit tests, and synchronized `v0.6.0` documentation, skills, portal, and ArgoCD GitOps manifests.
+
+### Added
+- docker-compose: Added production-hardened single-node host-loopback VPS LGTM compose profile (`deploy/docker-compose/docker-compose.single-node.yml` and loopback configurations under `deploy/docker-compose/single-node/`) running OTel Collector, Prometheus, Loki TSDB `v13`, Tempo, Alertmanager, Grafana (Auth-Proxy SSO with zero static passwords), and `node-exporter` strictly on `127.0.0.1` (`network_mode: host`) within a `2,112 MiB` (~2.06 GiB) container memory cap.
+- docs: Added `docs/SINGLE_NODE_VPS_GUIDE.md` (loopback isolation, reverse-proxy Caddy/NGINX `forward_auth` header stripping for `X-WEBAUTH-*`, retention/disk sizing, and health-check/reload commands) and `docs/adr/0004-single-node-host-loopback-lgtm.md`.
+- dashboards: Added 3 generic production Grafana dashboards under `deploy/docker-compose/grafana/dashboards/`:
+  - `go-runtime-workers-cache.json` (Go heap alloc/in-use/sys, GC pause/cycle rate, goroutines, bounded worker pool queue depth, typed cache hit ratio, and circuit breaker states).
+  - `database-pool-storage.json` (DB connection pool saturation, query P95 latency, DB storage capacity with 14-day `predict_linear` forecast, and object-storage operation rate/errors/P95 latency).
+  - `vps-host-edge-proxy.json` (`node_exporter` CPU, memory, root filesystem saturation + 14-day forecast, open FDs, TCP established connections, plus reverse-proxy edge RPS, status classes, P95 latency, and upstream health).
+- alerts: Added generic runtime, database pool, storage quota, host VPS, circuit breaker, and volume-gated low-traffic SLO alert rules (`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`) and comprehensive Promtool firing + non-firing unit tests (`deploy/docker-compose/prometheus/alerts-infra-runtime-test.yaml`), wired into `deploy/docker-compose/prometheus/prometheus.yml`, `deploy/docker-compose/docker-compose.yml`, and `scripts/test_alerts.sh`.
+- docs: Documented volume-gated low-traffic burn-rate protection in `docs/SLO_DESIGN.md` and added incident triage/mitigation runbooks for every new alert in `docs/RUNBOOKS.md`.
+
+### Changed
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (`0.6.x` Active / Current), `Makefile`, `.github/CODEOWNERS`, `.github/module-agents.json`, `.github/workflows/release.yml`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests, `scripts/check_version.sh`, and `scripts/module_agent_review.sh` to `v0.6.0`.
+
 ## [0.5.2] - 2026-12-14
 
 Prometheus alert volume-mount fix & automated guardrail, OpenTelemetry Collector edge PII/credential redaction (`transform/pii_redaction`) across Docker Compose and Kubernetes Helm, outbound HTTP client & HTTP 504 request-timeout alerting with Promtool unit tests and incident runbooks, expanded `go-libs` downstream integration recipes, and synchronized `v0.5.2` ArgoCD manifests, docs portal, skills, and companion pins.

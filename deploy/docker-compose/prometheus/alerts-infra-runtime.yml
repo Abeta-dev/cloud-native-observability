@@ -1,0 +1,168 @@
+# =============================================================================
+# Prometheus Recording & Alerting Rules:
+#   - Volume-Gated Low-Traffic SLO Protection
+#   - Host VPS Resource Saturation & Predictive Disk Exhaustion (node_exporter)
+#   - Go Runtime, Database Connection Pool, Storage Quota & Circuit Breaker Health
+# =============================================================================
+groups:
+  # ---------------------------------------------------------------------------
+  # 1. Volume-Gated Low-Traffic SLO Protection (Recording Rules + Guarded Alert)
+  # ---------------------------------------------------------------------------
+  - name: slo.low_traffic_guard
+    rules:
+      - record: job:http_requests:volume_5m
+        expr: sum by (service) (increase(http_requests_total[5m]))
+
+      - record: job:http_requests:errors_5m
+        expr: sum by (service) (increase(http_requests_total{status=~"5.."}[5m]))
+
+      - record: job:http_requests:error_ratio_5m
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          (sum by (service) (rate(http_requests_total[5m])) > 0)
+
+      # Fires only when 5xx error ratio exceeds 5% AND minimum traffic (>=30 req/5m)
+      # AND minimum error volume (>=3 5xx/5m) are satisfied, preventing false pages
+      # during overnight or low-RPS windows.
+      - alert: LowTrafficHighErrorBurst
+        expr: |
+          (job:http_requests:error_ratio_5m > 0.05)
+          and
+          (job:http_requests:volume_5m >= 30)
+          and
+          (job:http_requests:errors_5m >= 3)
+        for: 2m
+        labels:
+          severity: warning
+          tier: slo
+        annotations:
+          summary: "Volume-gated HTTP 5xx error burst on {{ $labels.service }}"
+          description: "Service {{ $labels.service }} exceeded 5% HTTP 5xx error ratio with at least 30 requests and 3 errors over 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#lowtraffichigherrorburst"
+
+  # ---------------------------------------------------------------------------
+  # 2. Host VPS, Go Runtime, Database Pool, Storage & Resilience Alerts
+  # ---------------------------------------------------------------------------
+  - name: infra-runtime.alerts
+    rules:
+      - alert: HostCPUUsageHigh
+        expr: (100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)) > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU utilization > 90% on {{ $labels.instance }}"
+          description: "Sustained CPU utilization on {{ $labels.instance }} exceeded 90% for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostcpuusagehigh"
+
+      - alert: HostMemoryUsageHigh
+        expr: 100 * (1 - (node_memory_MemAvailable_bytes / (node_memory_MemTotal_bytes > 0))) > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory utilization > 85% on {{ $labels.instance }}"
+          description: "Available memory on {{ $labels.instance }} dropped below 15% (> 85% utilized) for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostmemoryusagehigh"
+
+      - alert: HostDiskUsageWarning
+        expr: |
+          100 * (
+            1 - (
+              node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"}
+              /
+              (node_filesystem_size_bytes{mountpoint="/",fstype!="rootfs"} > 0)
+            )
+          ) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host root filesystem usage > 80% on {{ $labels.instance }}"
+          description: "Root filesystem utilization on {{ $labels.instance }} exceeded 80% for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagewarning"
+
+      - alert: HostDiskUsageCritical
+        expr: |
+          100 * (
+            1 - (
+              node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"}
+              /
+              (node_filesystem_size_bytes{mountpoint="/",fstype!="rootfs"} > 0)
+            )
+          ) > 90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host root filesystem usage > 90% on {{ $labels.instance }}"
+          description: "Root filesystem utilization on {{ $labels.instance }} exceeded 90% for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagecritical"
+
+      - alert: HostDiskWillFillIn14d
+        expr: |
+          predict_linear(node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"}[6h], 14 * 86400) <= 0
+          and
+          (
+            node_filesystem_avail_bytes{mountpoint="/",fstype!="rootfs"}
+            /
+            (node_filesystem_size_bytes{mountpoint="/",fstype!="rootfs"} > 0)
+          ) < 0.35
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host root filesystem predicted to fill within 14 days on {{ $labels.instance }}"
+          description: "Based on the 6-hour consumption trend, root disk space on {{ $labels.instance }} is forecast to reach zero within 14 days."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskwillfillin14d"
+
+      - alert: GoGoroutineLeak
+        expr: go_goroutines > 2000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Go goroutine count > 2000 on {{ $labels.instance }}"
+          description: "Active goroutines for {{ $labels.job }} ({{ $labels.instance }}) exceeded 2000 for more than 5 minutes, indicating a potential goroutine leak."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#gogoroutineleak"
+
+      - alert: DBConnectionPoolSaturation
+        expr: (db_pool_checked_out / (db_pool_max_open > 0)) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database connection pool > 85% saturated on {{ $labels.service }}"
+          description: "Checked-out database connections for pool {{ $labels.pool }} on {{ $labels.service }} exceeded 85% of max open capacity for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbconnectionpoolsaturation"
+
+      - alert: DBStorageQuotaWarning
+        expr: (db_storage_used_bytes / (db_storage_quota_bytes > 0)) > 0.80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database storage usage > 80% of quota on {{ $labels.service }}"
+          description: "Database storage usage for {{ $labels.service }} exceeded 80% of configured storage quota for more than 10 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotawarning"
+
+      - alert: DBStorageQuotaCritical
+        expr: (db_storage_used_bytes / (db_storage_quota_bytes > 0)) > 0.90
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database storage usage > 90% of quota on {{ $labels.service }}"
+          description: "Database storage usage for {{ $labels.service }} exceeded 90% of configured storage quota for more than 5 minutes."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotacritical"
+
+      - alert: CircuitBreakerOpen
+        expr: app_circuit_breaker_state == 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Circuit breaker OPEN on {{ $labels.service }}"
+          description: "Outbound dependency circuit breaker on {{ $labels.service }} ({{ $labels.instance }}) has been in OPEN state (2) for more than 1 minute."
+          runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#circuitbreakeropen"
