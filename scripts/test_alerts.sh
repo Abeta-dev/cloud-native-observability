@@ -72,6 +72,7 @@ TEST_FILES=(
   "deploy/docker-compose/prometheus/alerts-rum-test.yaml"
   "deploy/docker-compose/prometheus/alerts-outbox-cdc-test.yaml"
   "deploy/docker-compose/prometheus/alerts-infra-runtime-test.yaml"
+  "deploy/docker-compose/prometheus/alerts-compliance-security-test.yaml"
 )
 
 PROMTOOL_BIN="promtool"

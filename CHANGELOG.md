@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+Pure-tech compliance, security, and serverless/low-`MaxConns` database pool Prometheus alerting suite (`deploy/docker-compose/prometheus/alerts-compliance-security.yml`) with full Promtool firing and non-firing unit tests (`alerts-compliance-security-test.yaml`), standard and single-node Docker Compose wiring, incident response SOPs in `docs/RUNBOOKS.md`, and synchronized `v0.7.0` documentation, skills, ArgoCD GitOps manifests, and portal metadata.
+
+### Added
+- alerts: Added generic compliance, authorization, audit security, and serverless database pool alerting rules in `deploy/docker-compose/prometheus/alerts-compliance-security.yml`:
+  - `compliance_security_alerts`: `HighAuthDeniedBurst` (volume-gated HTTP 401/403 burst `>50/5m` and `>20%` ratio), `AnomalousBulkExportBurst` (`>25` bulk export requests in `15m`), `FeatureFlagKillSwitchActive` (critical feature flag disabled `>15m`), and `LongRunningImpersonationSession` (privileged impersonation session age `>3600s`).
+  - `serverless_db_pool_alerts`: `ServerlessDBPoolSaturationHigh` (`pgxpool` saturation `>85%` on low-`MaxConns <= 10` serverless/PgBouncer transaction-mode pools) and `ServerlessDBPoolWaitLatencyHigh` (empty acquire wait rate `>1/s` while pool utilization `>80%`).
+- tests: Added comprehensive Promtool firing and non-firing unit tests covering all 6 alert rules (including low-traffic suppression, healthy ratios, non-critical flags, large traditional pools, and zero-`MaxConns` clamping) in `deploy/docker-compose/prometheus/alerts-compliance-security-test.yaml`, wired into `scripts/test_alerts.sh`.
+- compose: Wired `alerts-compliance-security.yml` into `deploy/docker-compose/prometheus/prometheus.yml`, `deploy/docker-compose/single-node/prometheus.yml`, `deploy/docker-compose/docker-compose.yml`, and `deploy/docker-compose/docker-compose.single-node.yml`.
+- docs: Added incident triage and mitigation runbooks for all 6 new alerts in `docs/RUNBOOKS.md` and documented 401/403 security alerting separation in `docs/SLO_DESIGN.md`.
+
+### Changed
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (`0.7.x` Active / Current), `Makefile`, `.github/module-agents.json`, `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, `.github/instructions/*.instructions.md`, `.github/workflows/release.yml`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/SINGLE_NODE_VPS_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests (`targetRevision: v0.7.0`), `scripts/check_version.sh`, and `scripts/module_agent_review.sh` to `v0.7.0`.
+
 ## [0.6.0] - 2026-12-14
 
 Single-node host-loopback VPS LGTM observability profile (`linux/arm64` & `linux/amd64`, ~2.06 GiB container memory budget, reverse-proxy `forward_auth` Grafana Auth-Proxy SSO), three new generic production Grafana dashboards (Go runtime/workers/cache, database pool/storage capacity, and VPS host/edge proxy), generic runtime/DB/host/volume-gated SLO Prometheus alert rules with full Promtool firing & non-firing unit tests, GitHub Copilot custom agents + setup steps + CVE-2026-54316-hardened `/ai-review` + zero-secret `issue-triage` automation, and synchronized `v0.6.0` documentation, skills, portal, ArgoCD GitOps manifests, and companion ecosystem pins (`go-libs v0.10.0`, `go-fintech-india v0.9.0`, `go-app-kit v0.10.0`).

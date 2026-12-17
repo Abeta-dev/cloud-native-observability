@@ -1,0 +1,264 @@
+rule_files:
+  - alerts-compliance-security.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ---------------------------------------------------------------------------
+  # Test 1: HighAuthDeniedBurst (>50 denied/5m AND >20% ratio for 5m)
+  #         — Firing (credential stuffing / JWT misconfig)
+  #         — Non-Firing: low traffic high ratio (<=50 denied/5m),
+  #                       high traffic low ratio (<=20% denied),
+  #                       healthy 200-only traffic
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing job: 20x401 + 5x403 + 25x200 per min => 125 denied/5m (>50), 50% ratio (>20%)
+      - series: 'http_requests_total{job="auth-gateway", status="401"}'
+        values: '0+20x15'
+      - series: 'http_requests_total{job="auth-gateway", status="403"}'
+        values: '0+5x15'
+      - series: 'http_requests_total{job="auth-gateway", status="200"}'
+        values: '0+25x15'
+      # Non-firing low-traffic job: 2x401 + 2x200 per min => 10 denied/5m (<=50), 50% ratio
+      - series: 'http_requests_total{job="low-traffic-api", status="401"}'
+        values: '0+2x15'
+      - series: 'http_requests_total{job="low-traffic-api", status="200"}'
+        values: '0+2x15'
+      # Non-firing high-traffic low-ratio job: 12x401 + 988x200 per min => 60 denied/5m (>50), 1.2% ratio (<=20%)
+      - series: 'http_requests_total{job="public-api", status="401"}'
+        values: '0+12x15'
+      - series: 'http_requests_total{job="public-api", status="200"}'
+        values: '0+988x15'
+      # Non-firing healthy job: 200-only
+      - series: 'http_requests_total{job="healthy-api", status="200"}'
+        values: '0+100x15'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighAuthDeniedBurst
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HighAuthDeniedBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: auth-gateway
+            exp_annotations:
+              summary: "Elevated HTTP 401/403 authorization-denied burst on auth-gateway"
+              description: "Job auth-gateway exceeded 50 HTTP 401/403 responses per 5 minutes and a 20% denied-request ratio for more than 5 minutes, indicating potential credential stuffing, RBAC probing, or misconfigured JWT verification keys."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#highauthdeniedburst"
+
+  # ---------------------------------------------------------------------------
+  # Test 2: AnomalousBulkExportBurst (>25 exports in 15m for 5m)
+  #         — Firing (45 exports/15m) & Non-Firing (15 exports/15m)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing job: 3 exports/min => 45 exports over 15m (>25)
+      - series: 'audit_export_requests_total{job="export-api", format="csv"}'
+        values: '0+3x30'
+      # Non-firing job: 1 export/min => 15 exports over 15m (<=25)
+      - series: 'audit_export_requests_total{job="reporting-api", format="pdf"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: AnomalousBulkExportBurst
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: AnomalousBulkExportBurst
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: AnomalousBulkExportBurst
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: export-api
+            exp_annotations:
+              summary: "Anomalous bulk export request burst on export-api"
+              description: "Job export-api processed more than 25 bulk export requests within 15 minutes for more than 5 minutes, indicating potential mass data exfiltration via CSV/PDF/bulk export endpoints."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#anomalousbulkexportburst"
+
+  # ---------------------------------------------------------------------------
+  # Test 3: FeatureFlagKillSwitchActive (enabled == 0 AND critical == 1 for 15m)
+  #         — Firing (critical flag disabled >= 15m)
+  #         — Non-Firing: critical flag enabled, non-critical flag disabled,
+  #                       and critical flag disabled < 15m
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing: critical flag disabled
+      - series: 'feature_flag_enabled{job="checkout-api", flag_key="payment_processing"}'
+        values: '0+0x20'
+      - series: 'feature_flag_critical{job="checkout-api", flag_key="payment_processing"}'
+        values: '1+0x20'
+      # Non-firing: critical flag enabled
+      - series: 'feature_flag_enabled{job="checkout-api", flag_key="order_dispatch"}'
+        values: '1+0x20'
+      - series: 'feature_flag_critical{job="checkout-api", flag_key="order_dispatch"}'
+        values: '1+0x20'
+      # Non-firing: non-critical flag disabled
+      - series: 'feature_flag_enabled{job="checkout-api", flag_key="beta_banner"}'
+        values: '0+0x20'
+      - series: 'feature_flag_critical{job="checkout-api", flag_key="beta_banner"}'
+        values: '0+0x20'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: FeatureFlagKillSwitchActive
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: FeatureFlagKillSwitchActive
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: checkout-api
+              flag_key: payment_processing
+            exp_annotations:
+              summary: "Critical feature flag payment_processing disabled on checkout-api"
+              description: "Critical feature flag payment_processing on checkout-api has remained globally disabled for more than 15 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#featureflagkillswitchactive"
+
+  # ---------------------------------------------------------------------------
+  # Test 4: LongRunningImpersonationSession (age > 3600s for 5m)
+  #         — Firing (age > 3600s for >5m) & Non-Firing (age <= 3600s)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing: session age starts at 3700s (>3600) and grows by 60s/min
+      - series: 'impersonation_session_age_seconds{job="admin-api", session_id="sess-overlimit"}'
+        values: '3700+60x10'
+      # Non-firing: session age stays well below 3600s (1200s..1800s)
+      - series: 'impersonation_session_age_seconds{job="support-api", session_id="sess-normal"}'
+        values: '1200+60x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LongRunningImpersonationSession
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LongRunningImpersonationSession
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: admin-api
+              session_id: sess-overlimit
+            exp_annotations:
+              summary: "Privileged impersonation session sess-overlimit exceeded 1-hour limit on admin-api"
+              description: "Active privileged support impersonation session sess-overlimit on admin-api has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#longrunningimpersonationsession"
+
+  # ---------------------------------------------------------------------------
+  # Test 5: ServerlessDBPoolSaturationHigh (>85% AND max_conns <= 10 for 5m)
+  #         — Firing (9/10 = 90%, max=10 <= 10)
+  #         — Non-Firing: serverless pool healthy (6/10 = 60%),
+  #                       large traditional pool saturated (48/50 = 96%, max=50 > 10),
+  #                       zero max_conns edge case (0/0 clamped safely)
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing: serverless pool at 90% saturation (9/10)
+      - series: 'pgxpool_acquired_conns{job="edge-api", pool="txn"}'
+        values: '9+0x10'
+      - series: 'pgxpool_max_conns{job="edge-api", pool="txn"}'
+        values: '10+0x10'
+      # Firing: low-MaxConns serverless pool at 100% saturation (5/5) without pool label
+      - series: 'pgxpool_acquired_conns{service="tiny-fn"}'
+        values: '5+0x10'
+      - series: 'pgxpool_max_conns{service="tiny-fn"}'
+        values: '5+0x10'
+      # Non-firing: serverless pool at healthy 60% saturation (6/10)
+      - series: 'pgxpool_acquired_conns{job="worker-api", pool="txn"}'
+        values: '6+0x10'
+      - series: 'pgxpool_max_conns{job="worker-api", pool="txn"}'
+        values: '10+0x10'
+      # Non-firing: large pool at 96% saturation (48/50 -> max_conns > 10)
+      - series: 'pgxpool_acquired_conns{job="monolith-api", pool="primary"}'
+        values: '48+0x10'
+      - series: 'pgxpool_max_conns{job="monolith-api", pool="primary"}'
+        values: '50+0x10'
+      # Non-firing: zero max_conns edge case (0 / clamp_min(0, 1) == 0)
+      - series: 'pgxpool_acquired_conns{job="idle-api", pool="txn"}'
+        values: '0+0x10'
+      - series: 'pgxpool_max_conns{job="idle-api", pool="txn"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServerlessDBPoolSaturationHigh
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ServerlessDBPoolSaturationHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: edge-api
+              pool: txn
+            exp_annotations:
+              summary: "Serverless DB pool saturation > 85% on edge-api"
+              description: "Low-MaxConns serverless database pool (txn) on edge-api exceeded 85% acquired connection utilization for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolsaturationhigh"
+          - exp_labels:
+              severity: warning
+              service: tiny-fn
+            exp_annotations:
+              summary: "Serverless DB pool saturation > 85% on tiny-fn"
+              description: "Low-MaxConns serverless database pool on tiny-fn exceeded 85% acquired connection utilization for more than 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolsaturationhigh"
+
+  # ---------------------------------------------------------------------------
+  # Test 6: ServerlessDBPoolWaitLatencyHigh (empty_acquire > 1/s AND >80% AND max_conns <= 10 for 5m)
+  #         — Firing (2.0 empty acquires/s AND 9/10 = 90%, max=10 <= 10)
+  #         — Non-Firing: saturated pool with low empty acquire rate (0.5/s <= 1),
+  #                       high empty acquire rate with healthy pool (5/10 = 50% <= 80%),
+  #                       traditional large pool saturated with wait (48/50 = 96%, max=50 > 10),
+  #                       healthy pool with zero empty acquires
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      # Firing: 120 empty acquires/min (2.0/s > 1) AND 9/10 = 90% (>80%) AND max=10 <= 10
+      - series: 'pgxpool_empty_acquire_count_total{job="starved-api", pool="txn"}'
+        values: '0+120x15'
+      - series: 'pgxpool_acquired_conns{job="starved-api", pool="txn"}'
+        values: '9+0x15'
+      - series: 'pgxpool_max_conns{job="starved-api", pool="txn"}'
+        values: '10+0x15'
+      # Non-firing: 30 empty acquires/min (0.5/s <= 1) AND 9/10 = 90%
+      - series: 'pgxpool_empty_acquire_count_total{job="busy-no-wait-api", pool="txn"}'
+        values: '0+30x15'
+      - series: 'pgxpool_acquired_conns{job="busy-no-wait-api", pool="txn"}'
+        values: '9+0x15'
+      - series: 'pgxpool_max_conns{job="busy-no-wait-api", pool="txn"}'
+        values: '10+0x15'
+      # Non-firing: 120 empty acquires/min (2.0/s > 1) BUT 5/10 = 50% (<=80%)
+      - series: 'pgxpool_empty_acquire_count_total{job="recovering-api", pool="txn"}'
+        values: '0+120x15'
+      - series: 'pgxpool_acquired_conns{job="recovering-api", pool="txn"}'
+        values: '5+0x15'
+      - series: 'pgxpool_max_conns{job="recovering-api", pool="txn"}'
+        values: '10+0x15'
+      # Non-firing: traditional large pool (max_conns=50 > 10) saturated with empty acquires
+      - series: 'pgxpool_empty_acquire_count_total{job="monolith-api", pool="primary"}'
+        values: '0+120x15'
+      - series: 'pgxpool_acquired_conns{job="monolith-api", pool="primary"}'
+        values: '48+0x15'
+      - series: 'pgxpool_max_conns{job="monolith-api", pool="primary"}'
+        values: '50+0x15'
+      # Non-firing: healthy pool
+      - series: 'pgxpool_empty_acquire_count_total{job="healthy-db-api", pool="txn"}'
+        values: '0+0x15'
+      - series: 'pgxpool_acquired_conns{job="healthy-db-api", pool="txn"}'
+        values: '3+0x15'
+      - series: 'pgxpool_max_conns{job="healthy-db-api", pool="txn"}'
+        values: '10+0x15'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServerlessDBPoolWaitLatencyHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ServerlessDBPoolWaitLatencyHigh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: starved-api
+              pool: txn
+            exp_annotations:
+              summary: "Serverless DB pool connection starvation on starved-api"
+              description: "Pool (txn) on starved-api exceeded 1 empty acquire/sec above 80% saturation for >5m, indicating connection-starvation queuing."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolwaitlatencyhigh"

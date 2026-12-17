@@ -10,6 +10,7 @@ rule_files:
   - "alerts-rum.yml"
   - "alerts-outbox-cdc.yml"
   - "alerts-infra-runtime.yml"
+  - "alerts-compliance-security.yml"
 
 alerting:
   alertmanagers:

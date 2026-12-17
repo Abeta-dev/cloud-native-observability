@@ -32,13 +32,13 @@ Before editing any file, follow the 6-step grounding order:
 - **Canonical Availability SLI & Alerting**:
   - Preserve exact PromQL AST equivalence (`status=~"5.."` over total `http_requests_total`) across `deploy/slo/canonical_sli.promql`, `deploy/docker-compose/prometheus/alerts.yml`, `deploy/kubernetes/alerts/slo-alerts.yaml` (5 recording rules + `14.4x`/`6.0x`/`1.0x` burn-rate tiers), and `deploy/terraform/modules/grafana_provisioning/alerts.tf`.
   - Keep `deploy/kubernetes/alerts/alertmanager.yaml` strictly synchronized with `alertmanager.config` in `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`.
-  - Pair every `deploy/docker-compose/prometheus/alerts*.yml` rule file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`) with wiring in both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml`, matching read-only volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml`, denominator `> 0` and minimum volume gates where applicable, an `alerts*-test.yaml` Promtool test wired into `scripts/test_alerts.sh`, and a runbook entry in `docs/RUNBOOKS.md`.
+  - Pair every `deploy/docker-compose/prometheus/alerts*.yml` rule file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`) with wiring in both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml`, matching read-only volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml`, denominator `> 0` and minimum volume gates where applicable, an `alerts*-test.yaml` Promtool test wired into `scripts/test_alerts.sh`, and a runbook entry in `docs/RUNBOOKS.md`.
 - **Go `1.26.0` Reference Service (`deploy/docker-compose/demo-app`)**:
   - Zero third-party dependencies (100% pure Go stdlib; `./scripts/check_leaf_imports.sh`).
   - `100.0%` statement coverage and zero data races (`go test -race -cover ./...`), clean `gofmt` and `go vet ./...`, and strict `N + 2` deprecation comments (`./scripts/check_deprecation.sh`).
 - **Grafana, Helm, ArgoCD & Terraform**:
   - Use only metrics verified in `scripts/check_version.sh` (`VALID_METRICS`) and register all 9 dashboard JSONs in `docs/CODEGRAPH.md`.
-  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs pinned to the canonical release version (`v0.6.0`).
+  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs pinned to the canonical release version (`v0.7.0`).
   - Validate both Compose profiles (`docker compose -f deploy/docker-compose/docker-compose.yml config --quiet`, `docker compose -f deploy/docker-compose/docker-compose.single-node.yml config --quiet`), Terraform formatting/syntax (`terraform -chdir=deploy/terraform fmt -check -recursive`, `terraform validate`, `tflint --recursive`), Helm templates (`kubeconform -strict -ignore-missing-schemas`), and YAML (`python3 -m yamllint .`).
 
 ## Mandatory Verification Before Finishing

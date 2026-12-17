@@ -89,7 +89,7 @@ $$\text{Error Rate} = \frac{\sum \text{rate}(http\_requests\_total\{status=\sim"
 1. **False-Positive Paging**: Malicious vulnerability scanners or client-side typos immediately trigger critical on-call pages even though the service backend is 100% healthy.
 2. **Artificial Budget Exhaustion**: High-volume public APIs would rapidly exhaust their monthly error budgets due to bad third-party client integrations.
 
-Therefore, the Availability SLI strictly restricts the numerator to **HTTP 5xx server errors** (`status=~"5.."`), measuring genuine platform unreliability (`500 Internal Server Error`, `502 Bad Gateway`, `503 Service Unavailable`, `504 Gateway Timeout`).
+Therefore, the Availability SLI strictly restricts the numerator to **HTTP 5xx server errors** (`status=~"5.."`), measuring genuine platform unreliability (`500 Internal Server Error`, `502 Bad Gateway`, `503 Service Unavailable`, `504 Gateway Timeout`). Abnormal HTTP `401`/`403` authorization-denied spikes (credential stuffing, RBAC probing, or JWT key drift) are instead monitored on a dedicated, volume-gated security alert track (`HighAuthDeniedBurst` in `deploy/docker-compose/prometheus/alerts-compliance-security.yml`) without consuming the platform availability error budget.
 
 ### Cross-Layer Harmonization Matrix
 

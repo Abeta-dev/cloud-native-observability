@@ -1,8 +1,8 @@
-# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.6.0`)
+# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.7.0`)
 
 > **Step 5 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/*/SKILL.md` -> **`docs/CODEGRAPH.md`** -> targeted source reads only for verification).
 
-This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, OTel Collector edge PII redaction (`transform/pii_redaction`), Grafana dashboard metric bindings, Single-Node Host-Loopback VPS profile, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.6.0`, Go `1.26.0`).
+This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, OTel Collector edge PII redaction (`transform/pii_redaction`), Grafana dashboard metric bindings, Single-Node Host-Loopback VPS profile, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.7.0`, Go `1.26.0`).
 
 ---
 
@@ -59,6 +59,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | **Frontend RUM Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-rum.yml` & `alerts-rum-test.yaml` | `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, `FrontendAPIFiveXXSurge` (`docs/FRONTEND_RUM_TELEMETRY.md`) |
 | **Outbox & CDC Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-outbox-cdc.yml` & `alerts-outbox-cdc-test.yaml` | `TransactionalOutboxBacklogHigh`, `TransactionalOutboxDeadLetterSpike`, `CDCReplicationLagHigh` (`docs/OUTBOX_CDC_OBSERVABILITY.md`) |
 | **Runtime, DB Pool, Storage & Host Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-infra-runtime.yml` & `alerts-infra-runtime-test.yaml` | Volume-gated recording rules (`job:http_requests:{volume_5m,errors_5m,error_ratio_5m}`) + `LowTrafficHighErrorBurst`, `HostCPUUsageHigh`, `HostMemoryUsageHigh`, `HostDiskUsageWarning`, `HostDiskUsageCritical`, `HostDiskWillFillIn14d`, `GoGoroutineLeak`, `DBConnectionPoolSaturation`, `DBStorageQuotaWarning`, `DBStorageQuotaCritical`, `CircuitBreakerOpen` |
+| **Compliance, Security & Serverless DB Pool Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-compliance-security.yml` & `alerts-compliance-security-test.yaml` | `HighAuthDeniedBurst`, `AnomalousBulkExportBurst`, `FeatureFlagKillSwitchActive`, `LongRunningImpersonationSession`, `ServerlessDBPoolSaturationHigh`, `ServerlessDBPoolWaitLatencyHigh` |
 | **Incident Runbooks** | `docs/RUNBOOKS.md` | Must cover every firing alert name |
 
 ---
@@ -82,7 +83,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
 - **Single-Node VPS Profile**: `deploy/docker-compose/docker-compose.single-node.yml` + loopback configs (`deploy/docker-compose/single-node/{otel-collector-config.yml,prometheus.yml,loki-config.yml,tempo-config.yml,datasources.yml}`), documented in `docs/SINGLE_NODE_VPS_GUIDE.md` & `docs/adr/0004-single-node-host-loopback-lgtm.md`
-- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.6.0`)
+- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.0`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
 - **Terraform Root & Modules (`deploy/terraform/`)**:

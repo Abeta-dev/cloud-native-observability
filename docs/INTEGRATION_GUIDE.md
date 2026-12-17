@@ -1,6 +1,6 @@
 # Downstream Microservice Integration Guide
 
-This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.10.0+`) — to this centralized Cloud-Native Observability platform (`v0.6.0`).
+This guide explains how to connect any microservice — specifically Go services built on [`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs) (`v0.10.0+`) — to this centralized Cloud-Native Observability platform (`v0.7.0`).
 
 ---
 
@@ -28,6 +28,7 @@ services:
       - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
       - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
       - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
+      - ./prometheus/alerts-compliance-security.yml:/etc/prometheus/alerts-compliance-security.yml:ro
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
@@ -83,7 +84,7 @@ func initTracer(ctx context.Context) (*telemetry.TracerProvider, func(context.Co
 	// Create an instance-scoped TracerProvider configured with service metadata
 	tp, cleanup, err := telemetry.NewTracerProvider(
 		telemetry.WithServiceName("order-service"),
-		telemetry.WithServiceVersion("0.6.0"),
+		telemetry.WithServiceVersion("0.7.0"),
 		telemetry.WithEnvironment("production"),
 		telemetry.WithSampleRate(1.0),
 	)
@@ -230,6 +231,6 @@ serviceMonitor:
 ## 6. Local Development Integration
 
 When testing locally using Docker Compose (`make up`), point downstream services to:
-- **Metrics Scraper**: Prometheus auto-scrapes targets configured in `deploy/docker-compose/prometheus/prometheus.yml` and evaluates all mounted alert suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`).
+- **Metrics Scraper**: Prometheus auto-scrapes targets configured in `deploy/docker-compose/prometheus/prometheus.yml` and evaluates all mounted alert suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`).
 - **Trace & Log Ingestion (OTLP)**: `localhost:4317` (gRPC) or `localhost:4318` (HTTP) via OpenTelemetry Collector (with `memory_limiter`, `transform/pii_redaction`, and `spanmetrics` active).
 - **Direct Log Push (optional)**: Loki endpoint at `http://localhost:3100/loki/api/v1/push` (OTel Collector OTLP ingestion via `http://loki:3100/otlp` is preferred so edge PII redaction is applied uniformly).

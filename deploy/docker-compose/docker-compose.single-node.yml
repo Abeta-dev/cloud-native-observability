@@ -62,6 +62,7 @@ services:
       - ./prometheus/alerts-rum.yml:/etc/prometheus/alerts-rum.yml:ro
       - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
       - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
+      - ./prometheus/alerts-compliance-security.yml:/etc/prometheus/alerts-compliance-security.yml:ro
       - cno-single-node-prometheus-data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
