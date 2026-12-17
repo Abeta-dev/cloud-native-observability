@@ -501,7 +501,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="longrunningimpersonationsession"></a>
 ### `LongRunningImpersonationSession`
 - **Severity**: `critical` (Immediate Security Page)
-- **Condition**: Maximum active privileged support impersonation session age exceeds `3600` seconds (`1` hour) for more than 5 minutes (`max by (job) (impersonation_session_age_seconds) > 3600`).
+- **Condition**: Maximum active privileged support impersonation session age exceeds `3600` seconds (`1` hour) for more than 5 minutes (`max by (job, session_id) (impersonation_session_age_seconds) > 3600`).
 - **Target SLA / Security Impact**: Security and compliance violation; privileged impersonation tokens must be short-lived and time-bounded to limit blast radius and maintain least-privilege audit controls.
 - **Triage Steps**:
   1. Query Loki audit logs for `{service="$job"} |~ "impersonation"` to identify the operator ID, target account/tenant, session start time, and ticket justification.
@@ -529,7 +529,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="serverlessdbpoolwaitlatencyhigh"></a>
 ### `ServerlessDBPoolWaitLatencyHigh`
 - **Severity**: `critical` (Immediate Page)
-- **Condition**: Empty connection-pool acquire wait rate exceeds `1/sec` (`rate(pgxpool_empty_acquire_count_total[5m]) > 1`) while pool utilization exceeds `80%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80`) for more than 5 minutes.
+- **Condition**: Empty connection-pool acquire wait rate exceeds `1/sec` (`rate(pgxpool_empty_acquire_count_total[5m]) > 1`) while low-`MaxConns` (`pgxpool_max_conns <= 10`) serverless pool utilization exceeds `80%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80 and pgxpool_max_conns <= 10`) for more than 5 minutes.
 - **Target SLA Impact**: Active connection-starvation queuing on serverless/transaction-mode database pools, directly driving tail-latency spikes (`HighLatencyP99`) and request timeouts (`HTTPRequestTimeoutSpike`).
 - **Triage Steps**:
   1. Inspect Tempo traces for requests spending significant duration waiting to acquire a `pgxpool` connection before SQL execution begins.

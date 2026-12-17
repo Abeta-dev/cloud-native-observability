@@ -61,13 +61,13 @@ groups:
       # Alerts if any privileged support impersonation session exceeds its
       # strict 1-hour (3600s) maximum lifetime.
       - alert: LongRunningImpersonationSession
-        expr: max by (job) (impersonation_session_age_seconds) > 3600
+        expr: max by (job, session_id) (impersonation_session_age_seconds) > 3600
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Privileged impersonation session exceeded 1-hour limit on {{ $labels.job }}"
-          description: "An active privileged support impersonation session on {{ $labels.job }} has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
+          summary: "Privileged impersonation session {{ $labels.session_id }} exceeded 1-hour limit on {{ $labels.job }}"
+          description: "Active privileged support impersonation session {{ $labels.session_id }} on {{ $labels.job }} has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#longrunningimpersonationsession"
 
   # ---------------------------------------------------------------------------
@@ -88,9 +88,9 @@ groups:
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolsaturationhigh"
 
       # Detects active connection-starvation queuing where requests must wait for
-      # an empty acquire while the serverless pool is above 80% saturation.
+      # an empty acquire while a low-MaxConns (<=10) serverless pool is above 80% saturation.
       - alert: ServerlessDBPoolWaitLatencyHigh
-        expr: rate(pgxpool_empty_acquire_count_total[5m]) > 1 and (pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80
+        expr: rate(pgxpool_empty_acquire_count_total[5m]) > 1 and (pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80 and pgxpool_max_conns <= 10
         for: 5m
         labels:
           severity: critical

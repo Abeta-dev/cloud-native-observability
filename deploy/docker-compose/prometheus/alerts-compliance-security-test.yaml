@@ -139,9 +139,10 @@ tests:
           - exp_labels:
               severity: critical
               job: admin-api
+              session_id: sess-overlimit
             exp_annotations:
-              summary: "Privileged impersonation session exceeded 1-hour limit on admin-api"
-              description: "An active privileged support impersonation session on admin-api has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
+              summary: "Privileged impersonation session sess-overlimit exceeded 1-hour limit on admin-api"
+              description: "Active privileged support impersonation session sess-overlimit on admin-api has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#longrunningimpersonationsession"
 
   # ---------------------------------------------------------------------------
@@ -202,15 +203,16 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolsaturationhigh"
 
   # ---------------------------------------------------------------------------
-  # Test 6: ServerlessDBPoolWaitLatencyHigh (empty_acquire > 1/s AND >80% for 5m)
-  #         — Firing (2.0 empty acquires/s AND 9/10 = 90%)
+  # Test 6: ServerlessDBPoolWaitLatencyHigh (empty_acquire > 1/s AND >80% AND max_conns <= 10 for 5m)
+  #         — Firing (2.0 empty acquires/s AND 9/10 = 90%, max=10 <= 10)
   #         — Non-Firing: saturated pool with low empty acquire rate (0.5/s <= 1),
   #                       high empty acquire rate with healthy pool (5/10 = 50% <= 80%),
+  #                       traditional large pool saturated with wait (48/50 = 96%, max=50 > 10),
   #                       healthy pool with zero empty acquires
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
-      # Firing: 120 empty acquires/min (2.0/s > 1) AND 9/10 = 90% (>80%)
+      # Firing: 120 empty acquires/min (2.0/s > 1) AND 9/10 = 90% (>80%) AND max=10 <= 10
       - series: 'pgxpool_empty_acquire_count_total{job="starved-api", pool="txn"}'
         values: '0+120x15'
       - series: 'pgxpool_acquired_conns{job="starved-api", pool="txn"}'
@@ -231,6 +233,13 @@ tests:
         values: '5+0x15'
       - series: 'pgxpool_max_conns{job="recovering-api", pool="txn"}'
         values: '10+0x15'
+      # Non-firing: traditional large pool (max_conns=50 > 10) saturated with empty acquires
+      - series: 'pgxpool_empty_acquire_count_total{job="monolith-api", pool="primary"}'
+        values: '0+120x15'
+      - series: 'pgxpool_acquired_conns{job="monolith-api", pool="primary"}'
+        values: '48+0x15'
+      - series: 'pgxpool_max_conns{job="monolith-api", pool="primary"}'
+        values: '50+0x15'
       # Non-firing: healthy pool
       - series: 'pgxpool_empty_acquire_count_total{job="healthy-db-api", pool="txn"}'
         values: '0+0x15'
