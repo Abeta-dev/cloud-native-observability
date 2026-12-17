@@ -1,6 +1,6 @@
 # GitHub Copilot Instructions — `cloud-native-observability`
 
-Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.6.0`, Go `1.26.0`, OpenTelemetry + LGTM Stack, OTel Collector edge PII redaction, Single-Node Host-Loopback VPS profile, 9 Grafana dashboards, Google SRE Multi-Window Burn-Rate & Volume-Gated SLOs, ArgoCD GitOps, Terraform IaC).
+Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.7.0`, Go `1.26.0`, OpenTelemetry + LGTM Stack, OTel Collector edge PII redaction, Single-Node Host-Loopback VPS profile, 9 Grafana dashboards, Google SRE Multi-Window Burn-Rate, Volume-Gated SLO & Compliance/Serverless DB Pool alerts, ArgoCD GitOps, Terraform IaC).
 
 ## 1. Mandatory 6-Step Grounding Order
 
@@ -28,13 +28,13 @@ Before generating, modifying, or reviewing code, alerts, dashboards, Helm values
 - **Prometheus Alerts, Canonical SLI & Alertmanager Parity**:
   - Preserve Canonical Availability SLI PromQL AST equivalence (`status=~"5.."` over total `http_requests_total`) across `deploy/slo/canonical_sli.promql`, `deploy/docker-compose/prometheus/alerts.yml`, `deploy/kubernetes/alerts/slo-alerts.yaml`, and `deploy/terraform/modules/grafana_provisioning/alerts.tf`.
   - Keep `deploy/kubernetes/alerts/alertmanager.yaml` and `alertmanager.config` in `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` semantically identical.
-  - Wire every `deploy/docker-compose/prometheus/alerts*.yml` file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`) into both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching read-only volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml` (enforced by `./scripts/check_docs_guardrails.sh`), pair each with an `alerts*-test.yaml` Promtool test wired into `./scripts/test_alerts.sh`, preserve denominator `> 0` and minimum volume gates on HTTP resilience & low-traffic SLO alerts, and document every firing alert in `docs/RUNBOOKS.md`.
+  - Wire every `deploy/docker-compose/prometheus/alerts*.yml` file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`) into both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching read-only volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml` (enforced by `./scripts/check_docs_guardrails.sh`), pair each with an `alerts*-test.yaml` Promtool test wired into `./scripts/test_alerts.sh`, preserve denominator `> 0` and minimum volume gates on HTTP resilience, compliance/security & low-traffic SLO alerts, and document every firing alert in `docs/RUNBOOKS.md`.
 - **Helm, ArgoCD, Terraform & Grafana Conventions**:
-  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` locked to the canonical release version (`v0.6.0`).
+  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` locked to the canonical release version (`v0.7.0`).
   - Keep Helm overlays (`deploy/kubernetes/helm/`), `NetworkPolicy` manifests, and Terraform modules (`deploy/terraform/modules/{storage,kubernetes_stack,grafana_provisioning}`) valid under `kubeconform`, `terraform fmt -check -recursive`, `terraform validate`, and `tflint --recursive`, with zero plaintext secrets.
   - Index all 9 Grafana dashboards under `deploy/docker-compose/grafana/dashboards/*.json` in `docs/CODEGRAPH.md` and use only exported metrics verified by `./scripts/check_version.sh`.
 - **Docs, `llms.txt`, `/impeccable` & Security Hygiene**:
-  - Keep `llms.txt` and `docs/llms.txt` **byte-for-byte identical**, keep `SECURITY.md` aligned to the active minor series (`0.6.x`), and keep companion ecosystem pins synchronized (`go-libs v0.10.0`, `go-fintech-india v0.9.0`, `go-app-kit v0.10.0`).
+  - Keep `llms.txt` and `docs/llms.txt` **byte-for-byte identical**, keep `SECURITY.md` aligned to the active minor series (`0.7.x`), and keep companion ecosystem pins synchronized (`go-libs v0.10.0`, `go-fintech-india v0.9.0`, `go-app-kit v0.10.0`).
   - Never commit secrets, keys, `.env` files, non-local credentialed DSNs, or hardcoded local/home-directory filesystem paths (enforced by `./scripts/check_docs_guardrails.sh`).
   - Verify `docs/index.html` passes `impeccable detect --json docs/index.html` with `[]` (zero anti-patterns), retains `<main>` and semantic CSS `--` custom properties, and uses canonical lowercase `abeta-dev` links.
   - Keep `.github/workflows/*.yml` SHA-pinned on every `uses:`, set `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`, use least-privilege `permissions:`, and never interpolate `${{ github.event.* }}` or `${{ github.head_ref }}` inside `run:`.

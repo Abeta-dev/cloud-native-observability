@@ -22,7 +22,7 @@ These rules apply to OpenTelemetry Collector pipelines, Prometheus/Alertmanager 
   3. `deploy/kubernetes/alerts/slo-alerts.yaml` (all 5 `job:http_requests:error_rate_{5m,30m,1h,6h,3d}` recording rules + `14.4x` 5m/1h, `6.0x` 30m/6h, `1.0x` 6h/3d burn-rate alerts)
   4. `deploy/terraform/modules/grafana_provisioning/alerts.tf` (`HighErrorRateP1`)
 - Keep `deploy/kubernetes/alerts/alertmanager.yaml` and `alertmanager.config` in `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` strictly identical (`global`, `route`, `inhibit_rules`, `receivers`).
-- Every `deploy/docker-compose/prometheus/alerts*.yml` file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`) must:
+- Every `deploy/docker-compose/prometheus/alerts*.yml` file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`) must:
   - Be listed in both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching read-only volume mounts in `deploy/docker-compose/docker-compose.yml` and `deploy/docker-compose/docker-compose.single-node.yml` (enforced by `./scripts/check_docs_guardrails.sh`)
   - Preserve explicit denominator `> 0` guards and minimum 5-minute traffic volume gates on HTTP resilience (`OutboundHTTPClientErrorRateHigh`, `HTTPRequestTimeoutSpike`) and low-traffic SLO alerts (`LowTrafficHighErrorBurst`)
   - Have a matching `alerts*-test.yaml` Promtool test file wired into `scripts/test_alerts.sh`
@@ -36,7 +36,7 @@ These rules apply to OpenTelemetry Collector pipelines, Prometheus/Alertmanager 
 
 ## Kubernetes, Helm, ArgoCD & Terraform IaC
 
-- Keep all ArgoCD `targetRevision` fields and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` synchronized to the canonical release version (`v0.6.0`).
+- Keep all ArgoCD `targetRevision` fields and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` synchronized to the canonical release version (`v0.7.0`).
 - Validate both Docker Compose profiles (`docker compose -f deploy/docker-compose/docker-compose.yml config --quiet`, `docker compose -f deploy/docker-compose/docker-compose.single-node.yml config --quiet`), Helm base values and cloud overlays (`values-eks.yaml`, `values-gke.yaml`), and Kubernetes manifests with `helm template ... | kubeconform -strict -ignore-missing-schemas` and `python3 -m yamllint .`.
 - Keep containers hardened (`readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `drop: ["ALL"]`) and RBAC/NetworkPolicies least-privilege.
 - Keep `deploy/terraform/` cleanly formatted (`terraform -chdir=deploy/terraform fmt -check -recursive`), valid (`terraform validate`), and clean under `tflint --recursive`. Never commit plaintext credentials, live tokens, or `.tfvars` secrets.

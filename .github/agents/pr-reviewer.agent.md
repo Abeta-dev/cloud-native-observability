@@ -36,17 +36,17 @@ Before evaluating any diff, ground yourself in this exact order:
 ### 3. Canonical Availability SLI, Alerts & Alertmanager Parity
 - HTTP `5xx` error-ratio PromQL AST matches `deploy/slo/canonical_sli.promql` across Docker Compose `alerts.yml`, Kubernetes `slo-alerts.yaml` (all 5 `job:http_requests:error_rate_*` recording rules + `14.4x`/`6.0x`/`1.0x` burn-rate tiers), and Terraform `alerts.tf` (excluding `4xx`).
 - `deploy/kubernetes/alerts/alertmanager.yaml` matches `alertmanager.config` in `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`.
-- Every `alerts*.yml` rule file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`) is wired into both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml`, preserves denominator `> 0` and traffic volume gates where applicable, has a matching `alerts*-test.yaml` wired into `scripts/test_alerts.sh`, and maps every firing alert to `docs/RUNBOOKS.md`.
+- Every `alerts*.yml` rule file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`) is wired into both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml`, preserves denominator `> 0` and traffic volume gates where applicable, has a matching `alerts*-test.yaml` wired into `scripts/test_alerts.sh`, and maps every firing alert to `docs/RUNBOOKS.md`.
 
 ### 4. Grafana, Helm, ArgoCD & Terraform IaC
 - All 9 Grafana dashboards under `deploy/docker-compose/grafana/dashboards/` are indexed in `docs/CODEGRAPH.md` and query only exported metrics in `scripts/check_version.sh`.
-- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.6.0`).
+- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.7.0`).
 - Terraform modules follow `terraform fmt` / `validate` / `tflint` hygiene with zero plaintext secrets; containers enforce `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, and `drop: ["ALL"]`.
 
 ### 5. Security, Workflows, Docs & `/impeccable`
 - Zero leaked credentials, keys, `.env` files, or hardcoded local/home-directory filesystem paths (`./scripts/check_docs_guardrails.sh`).
 - `.github/workflows/*.yml` files pin every `uses:` to a 40-char SHA, set `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`, use least-privilege `permissions:`, and never interpolate `${{ github.event.* }}` or `${{ github.head_ref }}` inside `run:`.
-- `llms.txt` and `docs/llms.txt` are byte-for-byte identical, `SECURITY.md` reflects the active minor series (`0.6.x`), docs pass truthfulness gates, and `docs/index.html` passes `impeccable detect --json docs/index.html` (`[]`).
+- `llms.txt` and `docs/llms.txt` are byte-for-byte identical, `SECURITY.md` reflects the active minor series (`0.7.x`), docs pass truthfulness gates, and `docs/index.html` passes `impeccable detect --json docs/index.html` (`[]`).
 
 ## Output Format
 

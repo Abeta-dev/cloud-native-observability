@@ -449,3 +449,92 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
   2. Identify runaway insert/audit/outbox tables consuming quota.
 - **Mitigation**:
   - Immediately expand the database storage tier/quota and purge or archive stale non-critical records to restore safe headroom (< 75%).
+
+---
+
+## 7. Compliance, Security & Serverless Database Pool Alerts
+
+<a id="highauthdeniedburst"></a>
+### `HighAuthDeniedBurst`
+- **Severity**: `warning` (Slack / Security On-Call Investigation)
+- **Condition**: Volume-gated HTTP `401`/`403` responses exceed `50` in 5 minutes (`sum by (job) (rate(http_requests_total{status=~"401|403"}[5m])) * 300 > 50`) AND the denied-request ratio exceeds `20%` (`> 0.20`) for more than 5 minutes.
+- **Target SLA / Security Impact**: Potential credential stuffing, brute-force RBAC probing, expired JWKS/JWT signing key rotation drift, or misconfigured authorization middleware rejecting legitimate client traffic.
+- **Triage Steps**:
+  1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Logs Explorer](http://localhost:3000/d/logs-explorer) filtered to the alerting `job`.
+  2. Query Loki for denied requests (`{service="$job"} |~ "status=(401|403)"`) to distinguish concentrated client IP / user-agent probing from broad multi-client token verification failures.
+  3. Inspect JWKS cache refresh logs, OIDC issuer health, and recent auth/RBAC policy deployments.
+- **Mitigation**:
+  - If caused by external credential stuffing or endpoint probing: tighten edge WAF / reverse-proxy rate limiting and block offending IP ranges.
+  - If caused by JWT key rotation or RBAC policy regression: restore valid JWKS key sets or roll back the auth/policy configuration release.
+
+---
+
+<a id="anomalousbulkexportburst"></a>
+### `AnomalousBulkExportBurst`
+- **Severity**: `warning` (Slack / Security Audit Investigation)
+- **Condition**: Bulk audit export volume exceeds `25` requests within 15 minutes (`sum by (job) (increase(audit_export_requests_total[15m])) > 25`) for more than 5 minutes.
+- **Target SLA / Security Impact**: Potential unauthorized mass data exfiltration via CSV, PDF, or bulk export endpoints, or a runaway client retry loop hammering export handlers.
+- **Triage Steps**:
+  1. Query Loki audit logs for the alerting `job` (`{service="$job"} |~ "audit_export|export"`) to identify the triggering actor/principal, target dataset, and export format.
+  2. Correlate export timestamps in Tempo to check whether requests originate from a scheduled batch job or anomalous user sessions.
+  3. Confirm whether export rate limits and row/size caps are active on the service.
+- **Mitigation**:
+  - If unauthorized exfiltration is suspected: revoke the compromised session/API token immediately and preserve immutable audit logs for incident forensics.
+  - If caused by a misconfigured automation or client loop: throttle the caller or temporarily restrict bulk export endpoints via feature flag or ingress rate limit.
+
+---
+
+<a id="featureflagkillswitchactive"></a>
+### `FeatureFlagKillSwitchActive`
+- **Severity**: `warning` (Slack Alert / Release Verification)
+- **Condition**: A critical feature flag (`feature_flag_critical == 1`) has remained globally disabled (`feature_flag_enabled == 0`) for more than 15 minutes (`max by (job, flag_key) (feature_flag_enabled == 0 and on(job, flag_key) feature_flag_critical == 1)`).
+- **Target SLA / Security Impact**: Extended degradation of a critical user or platform capability after an emergency kill-switch activation or forgotten maintenance toggle.
+- **Triage Steps**:
+  1. Identify the disabled `flag_key` and `job` from alert labels and check the active incident channel or feature-flag audit trail for who toggled it and why.
+  2. Verify whether the underlying fault that prompted the kill-switch has been resolved and confirm downstream dependency health on [Platform Overview](http://localhost:3000/d/platform-overview).
+- **Mitigation**:
+  - If the kill-switch was triggered intentionally during an ongoing incident: document the active mitigation in the incident timeline and silence the alert for the bounded maintenance window.
+  - If the root cause is fixed or the flag was disabled accidentally: re-enable `flag_key` gradually (canary/percentage rollout) while monitoring error rates and latency.
+
+---
+
+<a id="longrunningimpersonationsession"></a>
+### `LongRunningImpersonationSession`
+- **Severity**: `critical` (Immediate Security Page)
+- **Condition**: Maximum active privileged support impersonation session age exceeds `3600` seconds (`1` hour) for more than 5 minutes (`max by (job) (impersonation_session_age_seconds) > 3600`).
+- **Target SLA / Security Impact**: Security and compliance violation; privileged impersonation tokens must be short-lived and time-bounded to limit blast radius and maintain least-privilege audit controls.
+- **Triage Steps**:
+  1. Query Loki audit logs for `{service="$job"} |~ "impersonation"` to identify the operator ID, target account/tenant, session start time, and ticket justification.
+  2. Check whether the session expiry sweeper or token TTL enforcement job is failing or stalled.
+- **Mitigation**:
+  - Force-revoke the overdue impersonation session immediately through the admin session revocation endpoint or token store.
+  - Verify server-side hard TTL (`<= 3600s`) enforcement and alert the security team if an unauthorized or unrevoked session persisted past expiry.
+
+---
+
+<a id="serverlessdbpoolsaturationhigh"></a>
+### `ServerlessDBPoolSaturationHigh`
+- **Severity**: `warning` (Slack Alert / Capacity Investigation)
+- **Condition**: Low-`MaxConns` (`pgxpool_max_conns <= 10`) serverless or PgBouncer transaction-mode pool utilization exceeds `85%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.85 and pgxpool_max_conns <= 10`) for more than 5 minutes.
+- **Target SLA Impact**: Low-concurrency connection pools saturate quickly under modest request bursts; leaving less than 15% headroom risks immediate request queuing and HTTP 503/504 timeouts.
+- **Triage Steps**:
+  1. Open [Database Pool, Storage Capacity & Object Storage](http://localhost:3000/d/database-pool-storage) and inspect Tempo traces for slow SQL spans or transactions held open across external I/O calls.
+  2. Verify active queries and `idle in transaction` sessions in PostgreSQL (`pg_stat_activity`) and check PgBouncer pool wait queues.
+- **Mitigation**:
+  - Shorten transaction scopes (never hold a DB connection open across outbound HTTP calls) and enforce strict per-query context deadlines.
+  - Tune `MaxConns` per worker/function replica and horizontal concurrency limits within the upstream serverless/PgBouncer connection budget.
+
+---
+
+<a id="serverlessdbpoolwaitlatencyhigh"></a>
+### `ServerlessDBPoolWaitLatencyHigh`
+- **Severity**: `critical` (Immediate Page)
+- **Condition**: Empty connection-pool acquire wait rate exceeds `1/sec` (`rate(pgxpool_empty_acquire_count_total[5m]) > 1`) while pool utilization exceeds `80%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80`) for more than 5 minutes.
+- **Target SLA Impact**: Active connection-starvation queuing on serverless/transaction-mode database pools, directly driving tail-latency spikes (`HighLatencyP99`) and request timeouts (`HTTPRequestTimeoutSpike`).
+- **Triage Steps**:
+  1. Inspect Tempo traces for requests spending significant duration waiting to acquire a `pgxpool` connection before SQL execution begins.
+  2. Check PostgreSQL lock contention (`pg_locks`, `pg_stat_activity` waiting queries) and upstream connection pooler saturation.
+  3. Correlate with inbound traffic spikes or recent deployments introducing N+1 queries or missing indexes.
+- **Mitigation**:
+  - Terminate blocking long-running queries/locks and roll back any recent release introducing unindexed queries or leaked transactions.
+  - Apply edge concurrency shedding/rate limiting or increase PgBouncer/serverless pool capacity to drain the acquire wait queue and restore headroom (< 70%).

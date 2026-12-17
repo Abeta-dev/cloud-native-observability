@@ -1,4 +1,4 @@
-# cloud-native-observability · v0.6.0
+# cloud-native-observability · v0.7.0
 
 > **Note on Repository History**: History reconstructed on 2026-09-11; see [CHANGELOG.md](CHANGELOG.md) for the real feature timeline.
 
@@ -195,7 +195,7 @@ Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`
 
 ## 🔔 Golden Signals & Microservice Alerting Rules
 
-In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, frontend RUM telemetry, transactional outbox / CDC replication, and single-node host, Go runtime, database pool, storage quota, and volume-gated low-traffic SLO protection in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml), [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml), [`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`](deploy/docker-compose/prometheus/alerts-outbox-cdc.yml), and [`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`](deploy/docker-compose/prometheus/alerts-infra-runtime.yml). Aggregation expressions preserve routing labels (`service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
+In addition to multi-window burn rate alerts, the stack defines production-ready alerting rules for the **4 Golden Signals**, core instance health, frontend RUM telemetry, transactional outbox / CDC replication, single-node host, Go runtime, database pool, storage quota, volume-gated low-traffic SLO protection, and compliance/security & serverless DB pool health in [`deploy/docker-compose/prometheus/alerts.yml`](deploy/docker-compose/prometheus/alerts.yml), [`deploy/docker-compose/prometheus/alerts-rum.yml`](deploy/docker-compose/prometheus/alerts-rum.yml), [`deploy/docker-compose/prometheus/alerts-outbox-cdc.yml`](deploy/docker-compose/prometheus/alerts-outbox-cdc.yml), [`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`](deploy/docker-compose/prometheus/alerts-infra-runtime.yml), and [`deploy/docker-compose/prometheus/alerts-compliance-security.yml`](deploy/docker-compose/prometheus/alerts-compliance-security.yml). Aggregation expressions preserve routing labels (`job`, `service`, `service_name`, `namespace`, `severity`) via `by (...)` to maintain Alertmanager grouping:
 
 | Alert | Condition / PromQL | Severity | Golden Signal | Action |
 |---|---|:---:|:---:|---|
@@ -218,6 +218,12 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `DBConnectionPoolSaturation` | `db_pool_checked_out / db_pool_max_open > 0.85` for 5m | `warning` | Saturation (DB) | Inspect `database-pool-storage.json` & slow queries |
 | `DBStorageQuotaWarning` / `DBStorageQuotaCritical` | `db_storage_used_bytes / db_storage_quota_bytes > 0.80` / `0.90` | `warning` / `critical` | Saturation (DB) | Archive stale data or expand database storage quota |
 | `CircuitBreakerOpen` | `app_circuit_breaker_state == 2` for 1m | `critical` | Availability | Inspect downstream dependency outage & fallback paths |
+| `HighAuthDeniedBurst` | HTTP `401`/`403` `> 50` in 5m AND ratio `> 20%` for 5m | `warning` | Security | Investigate credential stuffing, RBAC probing, or JWKS key drift |
+| `AnomalousBulkExportBurst` | `sum by (job) (increase(audit_export_requests_total[15m])) > 25` for 5m | `warning` | Compliance | Audit bulk CSV/PDF export spikes for exfiltration or client loops |
+| `FeatureFlagKillSwitchActive` | Critical feature flag disabled (`enabled == 0` & `critical == 1`) for 15m | `warning` | Availability / Control | Verify intentional kill-switch window or re-enable gradually |
+| `LongRunningImpersonationSession` | `max by (job) (impersonation_session_age_seconds) > 3600` for 5m | `critical` | Security | Force-revoke overdue privileged impersonation session & check TTL sweeper |
+| `ServerlessDBPoolSaturationHigh` | `pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1) > 0.85` (`max_conns <= 10`) for 5m | `warning` | Saturation (DB) | Inspect slow queries/long transactions on serverless or PgBouncer txn pools |
+| `ServerlessDBPoolWaitLatencyHigh` | `rate(pgxpool_empty_acquire_count_total[5m]) > 1` AND pool saturation `> 80%` for 5m | `critical` | Saturation (DB) | Immediate page; mitigate active `pgxpool` connection-starvation queuing |
 
 ---
 
@@ -290,7 +296,7 @@ Read the full [Terraform Observability Guide](docs/TERRAFORM_GUIDE.md) for archi
 │   │   ├── grafana/                 # Datasources & 9 pre-provisioned dashboards
 │   │   ├── loki/                    # Loki TSDB configuration
 │   │   ├── otel-collector/          # OTLP pipeline gateway configuration
-│   │   ├── prometheus/              # Scrape jobs & alert suites (alerts.yml, alerts-rum.yml, alerts-outbox-cdc.yml, alerts-infra-runtime.yml)
+│   │   ├── prometheus/              # Scrape jobs & alert suites (alerts.yml, alerts-rum.yml, alerts-outbox-cdc.yml, alerts-infra-runtime.yml, alerts-compliance-security.yml)
 │   │   ├── tempo/                   # Distributed tracing configuration
 │   │   └── traffic-generator/       # Synthetic microservice traffic simulator
 │   ├── kubernetes/                  # Production GitOps infrastructure
@@ -333,7 +339,7 @@ See the full [Integration Guide](docs/INTEGRATION_GUIDE.md) for copy-paste recip
 | **[`github.com/abeta-dev/go-libs`](https://github.com/abeta-dev/go-libs)** | 50 foundational Go infrastructure packages (v0.10.0) (`httpclient`, `compress` Brotli/Gzip, `ginmw`, `httpmw`, `urlguard`, `reverseproxy`, `cryptoutil`, `fieldcrypto`, `hmacauth`, `deltasync`, `circuitbreaker`, `retry`, `ratelimit`, `workerpool`, `cache`, `telemetry`, `logger`, `db`, `sqlite`, `rbac`, `jwks`) | [abeta-dev.github.io/go-libs](https://abeta-dev.github.io/go-libs/) | [pkg.go.dev/github.com/abeta-dev/go-libs](https://pkg.go.dev/github.com/abeta-dev/go-libs) |
 | **[`github.com/abeta-dev/go-fintech-india`](https://github.com/abeta-dev/go-fintech-india)** | Zero-dependency India FinTech & statutory compliance engine (v0.9.0, 23 domain files: exact int64 paise Money, GST/TDS + ITA 2025, EPF/ESIC/Gratuity/Challan, Form 24Q, Tally XML, PII redaction, GSTIN, PAN, Aadhaar, IFSC, UPI, webhooks) | [abeta-dev.github.io/go-fintech-india](https://abeta-dev.github.io/go-fintech-india/) | [pkg.go.dev/github.com/abeta-dev/go-fintech-india](https://pkg.go.dev/github.com/abeta-dev/go-fintech-india) |
 | **[`github.com/abeta-dev/go-app-kit`](https://github.com/abeta-dev/go-app-kit)** | Enterprise application workflow engines (v0.10.0: transactional outbox, multi-channel notifications with 24h cascade router, audit trails, streaming CSV export, Chromium/pure-Go PDF, local/cloud storage, flock/distributed scheduler, expirywatch, consent) | [abeta-dev.github.io/go-app-kit](https://abeta-dev.github.io/go-app-kit/) | [pkg.go.dev/github.com/abeta-dev/go-app-kit](https://pkg.go.dev/github.com/abeta-dev/go-app-kit) |
-| **[`github.com/abeta-dev/cloud-native-observability`](https://github.com/abeta-dev/cloud-native-observability)** | Production OpenTelemetry + LGTM (`Loki`, `Grafana`, `Tempo`, `Prometheus`) platform (v0.6.0), OTel Collector edge PII redaction, Single-Node VPS profile, 9 Grafana dashboards, Frontend RUM, Outbox/CDC, HTTP resilience & Runtime/Host alerts, Google SRE burn-rate SLOs, ArgoCD GitOps & Terraform IaC | [abeta-dev.github.io/cloud-native-observability](https://abeta-dev.github.io/cloud-native-observability/) | [pkg.go.dev/github.com/abeta-dev/cloud-native-observability](https://pkg.go.dev/github.com/abeta-dev/cloud-native-observability) |
+| **[`github.com/abeta-dev/cloud-native-observability`](https://github.com/abeta-dev/cloud-native-observability)** | Production OpenTelemetry + LGTM (`Loki`, `Grafana`, `Tempo`, `Prometheus`) platform (v0.7.0), OTel Collector edge PII redaction, Single-Node VPS profile, 9 Grafana dashboards, Frontend RUM, Outbox/CDC, HTTP resilience, Runtime/Host & Compliance/Serverless DB Pool alerts, Google SRE burn-rate SLOs, ArgoCD GitOps & Terraform IaC | [abeta-dev.github.io/cloud-native-observability](https://abeta-dev.github.io/cloud-native-observability/) | [pkg.go.dev/github.com/abeta-dev/cloud-native-observability](https://pkg.go.dev/github.com/abeta-dev/cloud-native-observability) |
 
 ---
 

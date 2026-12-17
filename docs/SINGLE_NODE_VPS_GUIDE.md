@@ -161,4 +161,4 @@ This single-node profile automatically provisions all 9 Grafana dashboards under
 - **Database Pool & Storage Capacity** (`database-pool-storage.json`)
 - **VPS Host & Reverse-Proxy Edge** (`vps-host-edge-proxy.json`)
 
-Prometheus evaluates all 4 alert rule suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, and `alerts-infra-runtime.yml`) against the loopback scrape targets (`127.0.0.1:8080`, `127.0.0.1:9100`, `127.0.0.1:2019`, and the LGTM stack itself).
+Prometheus evaluates all 5 alert rule suites (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, and `alerts-compliance-security.yml`) against the loopback scrape targets (`127.0.0.1:8080`, `127.0.0.1:9100`, `127.0.0.1:2019`, and the LGTM stack itself).
