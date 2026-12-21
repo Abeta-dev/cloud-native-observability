@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-`cloud-native-observability` provides security updates for the current minor release series (currently v0.7.0):
+`cloud-native-observability` provides security updates for the current minor release series (currently v0.7.1):
 
 | Version Series | Security Updates       | Status                                 |
 | -------------- | ---------------------- | -------------------------------------- |
-| 0.7.x          | :white_check_mark: Yes | **Active / Current** (currently v0.7.0) |
+| 0.7.x          | :white_check_mark: Yes | **Active / Current** (currently v0.7.1) |
 | 0.6.x          | :white_check_mark: Yes | Maintenance                            |
 | < 0.6.0        | :x: No                 | End-of-Life                            |
 

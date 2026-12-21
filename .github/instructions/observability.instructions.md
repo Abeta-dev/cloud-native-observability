@@ -36,7 +36,7 @@ These rules apply to OpenTelemetry Collector pipelines, Prometheus/Alertmanager 
 
 ## Kubernetes, Helm, ArgoCD & Terraform IaC
 
-- Keep all ArgoCD `targetRevision` fields and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` synchronized to the canonical release version (`v0.7.0`).
+- Keep all ArgoCD `targetRevision` fields and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` synchronized to the canonical release version (`v0.7.1`).
 - Validate both Docker Compose profiles (`docker compose -f deploy/docker-compose/docker-compose.yml config --quiet`, `docker compose -f deploy/docker-compose/docker-compose.single-node.yml config --quiet`), Helm base values and cloud overlays (`values-eks.yaml`, `values-gke.yaml`), and Kubernetes manifests with `helm template ... | kubeconform -strict -ignore-missing-schemas` and `python3 -m yamllint .`.
 - Keep containers hardened (`readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `drop: ["ALL"]`) and RBAC/NetworkPolicies least-privilege.
 - Keep `deploy/terraform/` cleanly formatted (`terraform -chdir=deploy/terraform fmt -check -recursive`), valid (`terraform validate`), and clean under `tflint --recursive`. Never commit plaintext credentials, live tokens, or `.tfvars` secrets.
