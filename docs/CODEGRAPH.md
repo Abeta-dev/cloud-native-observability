@@ -1,8 +1,8 @@
-# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.7.0`)
+# CodeGraph & Artifact Symbol Index — `cloud-native-observability` (`v0.7.1`)
 
 > **Step 5 of the Mandatory Grounding Order** (`AGENTS.md` -> `ARCHITECTURE.md` -> `docs/FLOWS.md` -> `skills/*/SKILL.md` -> **`docs/CODEGRAPH.md`** -> targeted source reads only for verification).
 
-This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, OTel Collector edge PII redaction (`transform/pii_redaction`), Grafana dashboard metric bindings, Single-Node Host-Loopback VPS profile, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.7.0`, Go `1.26.0`).
+This deterministic cross-artifact index maps the Go symbols in `deploy/docker-compose/demo-app`, Canonical SLI & PromQL recording/alert symbols, OTel Collector edge PII redaction (`transform/pii_redaction`), Grafana dashboard metric bindings, Single-Node Host-Loopback VPS profile, ArgoCD App-of-Apps manifests, and Terraform IaC modules for `github.com/abeta-dev/cloud-native-observability` (`v0.7.1`, Go `1.26.0`).
 
 ---
 
@@ -86,7 +86,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
 - **Single-Node VPS Profile**: `deploy/docker-compose/docker-compose.single-node.yml` + loopback configs (`deploy/docker-compose/single-node/{otel-collector-config.yml,prometheus.yml,loki-config.yml,tempo-config.yml,datasources.yml}`), documented in `docs/SINGLE_NODE_VPS_GUIDE.md` & `docs/adr/0004-single-node-host-loopback-lgtm.md`
-- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.0`)
+- **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.1`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
 - **Terraform Root & Modules (`deploy/terraform/`)**:

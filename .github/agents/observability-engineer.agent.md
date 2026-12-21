@@ -38,7 +38,7 @@ Before editing any file, follow the 6-step grounding order:
   - `100.0%` statement coverage and zero data races (`go test -race -cover ./...`), clean `gofmt` and `go vet ./...`, and strict `N + 2` deprecation comments (`./scripts/check_deprecation.sh`).
 - **Grafana, Helm, ArgoCD & Terraform**:
   - Use only metrics verified in `scripts/check_version.sh` (`VALID_METRICS`) and register all 9 dashboard JSONs in `docs/CODEGRAPH.md`.
-  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs pinned to the canonical release version (`v0.7.0`).
+  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs pinned to the canonical release version (`v0.7.1`).
   - Validate both Compose profiles (`docker compose -f deploy/docker-compose/docker-compose.yml config --quiet`, `docker compose -f deploy/docker-compose/docker-compose.single-node.yml config --quiet`), Terraform formatting/syntax (`terraform -chdir=deploy/terraform fmt -check -recursive`, `terraform validate`, `tflint --recursive`), Helm templates (`kubeconform -strict -ignore-missing-schemas`), and YAML (`python3 -m yamllint .`).
 
 ## Mandatory Verification Before Finishing
