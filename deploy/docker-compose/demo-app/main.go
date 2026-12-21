@@ -278,23 +278,20 @@ func emitLog(level slog.Level, msg string, traceID, spanID string, keyValues ...
 	})
 }
 
-func sendOTLPLog(traceID, spanID string, level slog.Level, bodyMsg string, keyValues ...any) {
-	nowNano := fmt.Sprintf("%d", time.Now().UnixNano())
-
-	severityText := "INFO"
-	severityNum := 9
+func otlpSeverity(level slog.Level) (string, int) {
 	switch {
 	case level >= slog.LevelError:
-		severityText = "ERROR"
-		severityNum = 17
+		return "ERROR", 17
 	case level >= slog.LevelWarn:
-		severityText = "WARN"
-		severityNum = 13
+		return "WARN", 13
 	case level <= slog.LevelDebug:
-		severityText = "DEBUG"
-		severityNum = 5
+		return "DEBUG", 5
+	default:
+		return "INFO", 9
 	}
+}
 
+func buildOTLPLogAttributes(keyValues ...any) []map[string]any {
 	attrs := make([]map[string]any, 0, (len(keyValues)/2)+2)
 	attrs = append(attrs, map[string]any{"key": "app", "value": map[string]any{"stringValue": "demo-app"}})
 	attrs = append(attrs, map[string]any{"key": "service.name", "value": map[string]any{"stringValue": "demo-app"}})
@@ -317,6 +314,13 @@ func sendOTLPLog(traceID, spanID string, level slog.Level, bodyMsg string, keyVa
 			attrs = append(attrs, map[string]any{"key": k, "value": map[string]any{"stringValue": fmt.Sprintf("%v", val)}})
 		}
 	}
+	return attrs
+}
+
+func sendOTLPLog(traceID, spanID string, level slog.Level, bodyMsg string, keyValues ...any) {
+	nowNano := fmt.Sprintf("%d", time.Now().UnixNano())
+	severityText, severityNum := otlpSeverity(level)
+	attrs := buildOTLPLogAttributes(keyValues...)
 
 	logRecord := map[string]any{
 		"timeUnixNano":         nowNano,

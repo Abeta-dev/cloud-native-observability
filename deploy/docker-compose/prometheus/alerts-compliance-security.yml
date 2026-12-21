@@ -92,17 +92,9 @@ groups:
       # and canonical db_pool_checked_out / db_pool_max_open metrics.
       - alert: ServerlessDBPoolSaturationHigh
         expr: |
-          (
-            (pgxpool_acquired_conns / (pgxpool_max_conns > 1)) > 0.85
-            and pgxpool_max_conns > 0
-            and pgxpool_max_conns <= 10
-          )
+          ((pgxpool_acquired_conns / (pgxpool_max_conns > 1)) > 0.85 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10)
           or
-          (
-            (db_pool_checked_out / (db_pool_max_open > 1)) > 0.85
-            and db_pool_max_open > 0
-            and db_pool_max_open <= 10
-          )
+          ((db_pool_checked_out / (db_pool_max_open > 1)) > 0.85 and db_pool_max_open > 0 and db_pool_max_open <= 10)
         for: 5m
         labels:
           severity: warning
@@ -117,20 +109,10 @@ groups:
       # saturation. Explicitly guards max_conns > 0 to avoid zero-capacity false fires.
       - alert: ServerlessDBPoolWaitLatencyHigh
         expr: |
-          rate(pgxpool_empty_acquire_count_total[5m]) > 1
-          and
-          (
-            (
-              (pgxpool_acquired_conns / (pgxpool_max_conns > 0)) > 0.80
-              and pgxpool_max_conns > 0
-              and pgxpool_max_conns <= 10
-            )
+          rate(pgxpool_empty_acquire_count_total[5m]) > 1 and (
+            ((pgxpool_acquired_conns / (pgxpool_max_conns > 0)) > 0.80 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10)
             or
-            (
-              (db_pool_checked_out / (db_pool_max_open > 0)) > 0.80
-              and db_pool_max_open > 0
-              and db_pool_max_open <= 10
-            )
+            ((db_pool_checked_out / (db_pool_max_open > 0)) > 0.80 and db_pool_max_open > 0 and db_pool_max_open <= 10)
           )
         for: 5m
         labels:
