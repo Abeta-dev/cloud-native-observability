@@ -28,23 +28,25 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 
 | Symbol | Kind | Coordinate | Role |
 | :--- | :--- | :--- | :--- |
-| `Metrics` | struct | `deploy/docker-compose/demo-app/main.go:28` | Atomic counters & per-bucket histogram counters exposed at `/metrics` |
-| `CircuitBreaker` | struct | `deploy/docker-compose/demo-app/main.go:46` | 3-state circuit breaker emitting `app_circuit_breaker_*` metrics |
-| `(*CircuitBreaker).RecordFailure` | method | `deploy/docker-compose/demo-app/main.go:82` | Failure tracking & Closed -> Open trip transition |
-| `(*CircuitBreaker).RecordSuccess` | method | `deploy/docker-compose/demo-app/main.go:117` | Success tracking & HalfOpen -> Closed recovery |
-| `(*CircuitBreaker).AllowRequest` | method | `deploy/docker-compose/demo-app/main.go:141` | Request admission gate & state gauge reporting |
-| `(*CircuitBreaker).CheckWatchdog` | method | `deploy/docker-compose/demo-app/main.go:164` | Open -> HalfOpen cooldown transition check |
-| `(*CircuitBreaker).StartWatchdog` | method | `deploy/docker-compose/demo-app/main.go:181` | Background state watchdog ticker |
-| `sendOTLPLog` | func | `deploy/docker-compose/demo-app/main.go:320` | OTLP HTTP log export with `trace_id`/`span_id` correlation |
-| `sendOTLPSpan` | func | `deploy/docker-compose/demo-app/main.go:369` | OTLP HTTP trace span export to collector `:4318` |
-| `recordDuration` | func | `deploy/docker-compose/demo-app/main.go:424` | Non-cumulative per-bucket duration recording + observation count |
-| `withInstrumentation` | func | `deploy/docker-compose/demo-app/main.go:435` | HTTP RED middleware (trace, logs, duration buckets) |
-| `handleItems` | func | `deploy/docker-compose/demo-app/main.go:489` | Cache hit/miss endpoint (`app_cache_*`) |
-| `handleTasks` | func | `deploy/docker-compose/demo-app/main.go:504` | Bounded workerpool endpoint (`app_workerpool_*`) |
-| `handleQuotes` | func | `deploy/docker-compose/demo-app/main.go:547` | Circuit-breaker protected endpoint |
-| `handleError` | func | `deploy/docker-compose/demo-app/main.go:585` | Controlled 5xx fault injection for SLO burn testing |
-| `handleMetrics` | func | `deploy/docker-compose/demo-app/main.go:607` | Prometheus text-format `/metrics` exposition |
-| `newHandler` | func | `deploy/docker-compose/demo-app/main.go:676` | HTTP router assembly |
+| `Metrics` | struct | `deploy/docker-compose/demo-app/main.go:30` | Atomic counters & synchronized per-bucket histogram counters exposed at `/metrics` |
+| `CircuitBreaker` | struct | `deploy/docker-compose/demo-app/main.go:50` | 3-state circuit breaker emitting `app_circuit_breaker_*` metrics |
+| `(*CircuitBreaker).RecordFailure` | method | `deploy/docker-compose/demo-app/main.go:87` | Failure tracking & Closed -> Open trip transition |
+| `(*CircuitBreaker).RecordSuccess` | method | `deploy/docker-compose/demo-app/main.go:116` | Success tracking & HalfOpen -> Closed recovery |
+| `(*CircuitBreaker).AllowRequest` | method | `deploy/docker-compose/demo-app/main.go:137` | Request admission gate & state gauge reporting |
+| `(*CircuitBreaker).CheckWatchdog` | method | `deploy/docker-compose/demo-app/main.go:157` | Open -> HalfOpen cooldown transition check |
+| `(*CircuitBreaker).StartWatchdog` | method | `deploy/docker-compose/demo-app/main.go:171` | Background state watchdog ticker |
+| `sendOTLPLog` | func | `deploy/docker-compose/demo-app/main.go:329` | OTLP HTTP log export with `trace_id`/`span_id` correlation |
+| `sendOTLPSpan` | func | `deploy/docker-compose/demo-app/main.go:378` | OTLP HTTP trace span export to collector `:4318` |
+| `recordDuration` | func | `deploy/docker-compose/demo-app/main.go:433` | Clamped, write-locked per-bucket duration recording + observation count |
+| `withInstrumentation` | func | `deploy/docker-compose/demo-app/main.go:449` | HTTP RED middleware (trace, logs, duration buckets) |
+| `handleItems` | func | `deploy/docker-compose/demo-app/main.go:500` | Cache hit/miss endpoint (`app_cache_*`) |
+| `tryEnqueueTask` | func | `deploy/docker-compose/demo-app/main.go:515` | Mutex-guarded bounded workerpool admission (`<= maxWorkerQueueCapacity`) |
+| `completeTask` | func | `deploy/docker-compose/demo-app/main.go:528` | Mutex-guarded workerpool completion without negative queue underflow |
+| `handleTasks` | func | `deploy/docker-compose/demo-app/main.go:537` | Bounded workerpool endpoint (`app_workerpool_*`) |
+| `handleQuotes` | func | `deploy/docker-compose/demo-app/main.go:566` | Circuit-breaker protected endpoint |
+| `handleError` | func | `deploy/docker-compose/demo-app/main.go:602` | Controlled 5xx fault injection for SLO burn testing |
+| `handleMetrics` | func | `deploy/docker-compose/demo-app/main.go:621` | Atomic Prometheus text-format `/metrics` exposition |
+| `newHandler` | func | `deploy/docker-compose/demo-app/main.go:693` | HTTP router assembly |
 
 ---
 

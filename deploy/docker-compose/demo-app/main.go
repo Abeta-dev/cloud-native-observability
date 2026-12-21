@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -29,12 +31,14 @@ type Metrics struct {
 	http2xx         atomic.Uint64
 	http4xx         atomic.Uint64
 	http5xx         atomic.Uint64
+	durationMu      sync.RWMutex
 	durationBuckets [11]atomic.Uint64 // per-bucket counts: 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10
 	durationCount   atomic.Uint64
 	durationSum     atomic.Uint64 // in microseconds
 	breakerReqs     atomic.Uint64
 	breakerFails    atomic.Uint64
 	breakerState    atomic.Int64 // 0=Closed, 1=Half-Open, 2=Open
+	poolMu          sync.Mutex
 	poolSubmitted   atomic.Uint64
 	poolCompleted   atomic.Uint64
 	poolDropped     atomic.Uint64
@@ -58,6 +62,7 @@ var (
 	leThresholds   = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0}
 	metrics        = &Metrics{}
 	logger         *slog.Logger
+	endpointMu     sync.RWMutex
 	otelEndpoint   string
 	cb             *CircuitBreaker
 	httpClient     = &http.Client{Timeout: 2 * time.Second}
@@ -93,11 +98,8 @@ func (c *CircuitBreaker) RecordFailure(traceID string) {
 			c.openedAt = time.Now()
 			metrics.breakerState.Store(StateOpen)
 			emitLog(slog.LevelError, "circuit_breaker tripped: state changed from CLOSED to OPEN", traceID, "",
-				"service", "demo-app",
-				"app", "demo-app",
-				"circuit_breaker", "OPEN",
-				"state", StateOpen,
-				"consecutive_errors", c.consecutiveErrors,
+				"service", "demo-app", "app", "demo-app",
+				"circuit_breaker", "OPEN", "state", StateOpen, "consecutive_errors", c.consecutiveErrors,
 			)
 		}
 	case StateHalfOpen:
@@ -106,10 +108,7 @@ func (c *CircuitBreaker) RecordFailure(traceID string) {
 		c.halfOpenSuccesses = 0
 		metrics.breakerState.Store(StateOpen)
 		emitLog(slog.LevelError, "circuit_breaker probe failed: state changed from HALF-OPEN to OPEN", traceID, "",
-			"service", "demo-app",
-			"app", "demo-app",
-			"circuit_breaker", "OPEN",
-			"state", StateOpen,
+			"service", "demo-app", "app", "demo-app", "circuit_breaker", "OPEN", "state", StateOpen,
 		)
 	}
 }
@@ -127,10 +126,7 @@ func (c *CircuitBreaker) RecordSuccess(traceID string) {
 			c.halfOpenSuccesses = 0
 			metrics.breakerState.Store(StateClosed)
 			emitLog(slog.LevelInfo, "circuit_breaker recovered: state changed from HALF-OPEN to CLOSED", traceID, "",
-				"service", "demo-app",
-				"app", "demo-app",
-				"circuit_breaker", "CLOSED",
-				"state", StateClosed,
+				"service", "demo-app", "app", "demo-app", "circuit_breaker", "CLOSED", "state", StateClosed,
 			)
 		}
 	case StateClosed:
@@ -148,10 +144,7 @@ func (c *CircuitBreaker) AllowRequest(traceID string) (bool, int64) {
 			c.halfOpenSuccesses = 0
 			metrics.breakerState.Store(StateHalfOpen)
 			emitLog(slog.LevelWarn, "circuit_breaker probe window reached: state changed from OPEN to HALF-OPEN", traceID, "",
-				"service", "demo-app",
-				"app", "demo-app",
-				"circuit_breaker", "HALF-OPEN",
-				"state", StateHalfOpen,
+				"service", "demo-app", "app", "demo-app", "circuit_breaker", "HALF-OPEN", "state", StateHalfOpen,
 			)
 			return true, StateHalfOpen
 		}
@@ -170,10 +163,7 @@ func (c *CircuitBreaker) CheckWatchdog() {
 		c.halfOpenSuccesses = 0
 		metrics.breakerState.Store(StateHalfOpen)
 		emitLog(slog.LevelWarn, "circuit_breaker watchdog: state transition from OPEN to HALF-OPEN", "", "",
-			"service", "demo-app",
-			"app", "demo-app",
-			"circuit_breaker", "HALF-OPEN",
-			"state", StateHalfOpen,
+			"service", "demo-app", "app", "demo-app", "circuit_breaker", "HALF-OPEN", "state", StateHalfOpen,
 		)
 	}
 }
@@ -206,14 +196,27 @@ func stateString(state int64) string {
 	}
 }
 
+func getOTLPEndpoint() string {
+	endpointMu.RLock()
+	defer endpointMu.RUnlock()
+	return otelEndpoint
+}
+
+func setOTLPEndpoint(ep string) {
+	endpointMu.Lock()
+	otelEndpoint = ep
+	endpointMu.Unlock()
+}
+
 func initApp(ctx context.Context) {
 	logger = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
 	}))
-	otelEndpoint = os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-	if otelEndpoint == "" {
-		otelEndpoint = "http://otel-collector:4318"
+	ep := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+	if ep == "" {
+		ep = "http://otel-collector:4318"
 	}
+	setOTLPEndpoint(ep)
 	metrics.poolQueueDepth.Store(2)
 	cb = newCircuitBreaker()
 	cb.StartWatchdog(ctx, 1*time.Second)
@@ -246,8 +249,13 @@ func dispatchOTLP(fn func()) {
 }
 
 func postOTLP(path string, payload map[string]any) {
-	body, _ := json.Marshal(payload)
-	req, err := http.NewRequest(http.MethodPost, otelEndpoint+path, bytes.NewReader(body))
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, getOTLPEndpoint()+path, bytes.NewReader(body))
 	if err != nil {
 		return
 	}
@@ -255,6 +263,7 @@ func postOTLP(path string, payload map[string]any) {
 
 	resp, err := httpClient.Do(req)
 	if err == nil && resp != nil {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		_ = resp.Body.Close()
 	}
 }
@@ -422,6 +431,11 @@ func sendOTLPSpan(traceID, spanID, name, method string, startTime, endTime time.
 }
 
 func recordDuration(seconds float64) {
+	if seconds < 0 || math.IsNaN(seconds) || math.IsInf(seconds, 0) {
+		seconds = 0
+	}
+	metrics.durationMu.Lock()
+	defer metrics.durationMu.Unlock()
 	metrics.durationSum.Add(uint64(seconds * 1_000_000))
 	metrics.durationCount.Add(1)
 	for i, t := range leThresholds {
@@ -465,11 +479,8 @@ func withInstrumentation(name string, handler func(w http.ResponseWriter, r *htt
 		}
 
 		emitLog(logLevel, "Processed HTTP request", traceID, spanID,
-			"service", "demo-app",
-			"app", "demo-app",
-			"path", r.URL.Path,
-			"status", rw.statusCode,
-			"duration_ms", fmt.Sprintf("%.2f", duration*1000),
+			"service", "demo-app", "app", "demo-app",
+			"path", r.URL.Path, "status", rw.statusCode, "duration_ms", fmt.Sprintf("%.2f", duration*1000),
 		)
 
 		sendOTLPSpan(traceID, spanID, name, r.Method, start, time.Now(), rw.statusCode)
@@ -501,42 +512,50 @@ func handleItems(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func handleTasks(w http.ResponseWriter, r *http.Request) {
-	traceID := r.Header.Get("X-Trace-ID")
+func tryEnqueueTask() (int64, bool) {
+	metrics.poolMu.Lock()
+	defer metrics.poolMu.Unlock()
 	currentDepth := metrics.poolQueueDepth.Load()
-
-	// Saturated backlog check: drop tasks if queue capacity is reached
 	if currentDepth >= maxWorkerQueueCapacity {
 		metrics.poolDropped.Add(1)
+		return currentDepth, false
+	}
+	metrics.poolSubmitted.Add(1)
+	metrics.poolQueueDepth.Add(1)
+	return currentDepth + 1, true
+}
+
+func completeTask() {
+	metrics.poolMu.Lock()
+	defer metrics.poolMu.Unlock()
+	metrics.poolCompleted.Add(1)
+	if metrics.poolQueueDepth.Load() > 0 {
+		metrics.poolQueueDepth.Add(-1)
+	}
+}
+
+func handleTasks(w http.ResponseWriter, r *http.Request) {
+	traceID := r.Header.Get("X-Trace-ID")
+	currentDepth, admitted := tryEnqueueTask()
+	if !admitted {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusTooManyRequests)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"status":       "dropped",
-			"error":        "worker pool queue saturated, task dropped",
-			"queue_depth":  currentDepth,
-			"max_capacity": maxWorkerQueueCapacity,
+			"status": "dropped", "error": "worker pool queue saturated, task dropped",
+			"queue_depth": currentDepth, "max_capacity": maxWorkerQueueCapacity,
 		})
 		emitLog(slog.LevelWarn, "Worker pool queue saturated, task dropped", traceID, "",
-			"service", "demo-app",
-			"app", "demo-app",
-			"queue_depth", currentDepth,
-			"max_capacity", maxWorkerQueueCapacity,
+			"service", "demo-app", "app", "demo-app",
+			"queue_depth", currentDepth, "max_capacity", maxWorkerQueueCapacity,
 			"status", http.StatusTooManyRequests,
 		)
 		return
 	}
 
-	metrics.poolSubmitted.Add(1)
-	metrics.poolQueueDepth.Add(1)
-
-	// Simulate async execution
 	delay := taskExecDelay
 	go func() {
 		time.Sleep(delay)
-		metrics.poolCompleted.Add(1)
-		if metrics.poolQueueDepth.Load() > 0 {
-			metrics.poolQueueDepth.Add(-1)
-		}
+		completeTask()
 	}()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -563,10 +582,8 @@ func handleQuotes(w http.ResponseWriter, r *http.Request) {
 			},
 		})
 		emitLog(slog.LevelWarn, "circuit_breaker: short-circuited quote request while OPEN", traceID, "",
-			"service", "demo-app",
-			"app", "demo-app",
-			"circuit_breaker", "OPEN",
-			"status", http.StatusServiceUnavailable,
+			"service", "demo-app", "app", "demo-app",
+			"circuit_breaker", "OPEN", "status", http.StatusServiceUnavailable,
 		)
 		return
 	}
@@ -588,12 +605,9 @@ func handleError(w http.ResponseWriter, r *http.Request) {
 	cb.RecordFailure(traceID)
 
 	emitLog(slog.LevelError, "Synthetic upstream downstream timeout error", traceID, "",
-		"service", "demo-app",
-		"app", "demo-app",
+		"service", "demo-app", "app", "demo-app",
 		"circuit_breaker", stateString(metrics.breakerState.Load()),
-		"path", r.URL.Path,
-		"status", http.StatusInternalServerError,
-		"error", "downstream timeout",
+		"path", r.URL.Path, "status", http.StatusInternalServerError, "error", "downstream timeout",
 	)
 
 	w.Header().Set("Content-Type", "application/json")
@@ -619,14 +633,17 @@ func handleMetrics(w http.ResponseWriter, r *http.Request) {
 
 	sb.WriteString("# HELP http_request_duration_seconds HTTP request duration histogram\n")
 	sb.WriteString("# TYPE http_request_duration_seconds histogram\n")
+	metrics.durationMu.RLock()
 	var cumulative uint64
 	for i, t := range leThresholds {
 		cumulative += metrics.durationBuckets[i].Load()
 		fmt.Fprintf(&sb, "http_request_duration_seconds_bucket{service=\"demo-app\",le=\"%.3f\"} %d\n", t, cumulative)
 	}
 	totalObservations := metrics.durationCount.Load()
+	totalDurationMicros := metrics.durationSum.Load()
+	metrics.durationMu.RUnlock()
 	fmt.Fprintf(&sb, "http_request_duration_seconds_bucket{service=\"demo-app\",le=\"+Inf\"} %d\n", totalObservations)
-	fmt.Fprintf(&sb, "http_request_duration_seconds_sum{service=\"demo-app\"} %.6f\n", float64(metrics.durationSum.Load())/1_000_000)
+	fmt.Fprintf(&sb, "http_request_duration_seconds_sum{service=\"demo-app\"} %.6f\n", float64(totalDurationMicros)/1_000_000)
 	fmt.Fprintf(&sb, "http_request_duration_seconds_count{service=\"demo-app\"} %d\n\n", totalObservations)
 
 	sb.WriteString("# HELP app_workerpool_queue_depth Current worker pool queue depth\n")
@@ -708,10 +725,7 @@ func main() {
 	}
 
 	emitLog(slog.LevelInfo, "Starting Demo Application server", "", "",
-		"port", port,
-		"otel_endpoint", otelEndpoint,
-		"service", "demo-app",
-		"app", "demo-app",
+		"port", port, "otel_endpoint", getOTLPEndpoint(), "service", "demo-app", "app", "demo-app",
 	)
 
 	if err := listenAndServe(":"+port, newHandler()); err != nil {
