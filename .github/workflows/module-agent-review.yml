@@ -3,6 +3,8 @@ name: Module Code-Owner Agent Review
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
   workflow_dispatch:
 
 permissions:
@@ -14,10 +16,17 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+concurrency:
+  group: module-agent-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   module-agent-review:
     name: Module Code-Owner Agent Audit & Sign-Off
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name != 'pull_request_review' ||
+      (github.event.pull_request.state == 'open' && github.event.review.user.login != 'github-actions[bot]' && github.actor != 'github-actions[bot]')
     permissions:
       contents: read
       pull-requests: write
@@ -54,6 +63,7 @@ jobs:
           CURRENT_PR_NUMBER: ${{ github.event.pull_request.number }}
           CURRENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
           CURRENT_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          ORIGINAL_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -62,76 +72,297 @@ jobs:
             local base_ref="$2"
             local head_ref="$3"
             local report_file="/tmp/module-agent-report-${pr_num}.md"
+            local head_diff_ref=""
             local rc=0
 
             echo "========================================================"
-            echo "🔍 Auditing PR #${pr_num} (origin/${base_ref}...origin/${head_ref})"
+            echo "🔍 Auditing PR #${pr_num} (origin/${base_ref}...${head_ref})"
             echo "========================================================"
+
+            if git rev-parse --verify "origin/${head_ref}" >/dev/null 2>&1; then
+              git checkout -f "origin/${head_ref}"
+              head_diff_ref="origin/${head_ref}"
+            else
+              git fetch origin "pull/${pr_num}/head"
+              git checkout -f FETCH_HEAD
+              head_diff_ref="HEAD"
+            fi
 
             /tmp/module_agent_review.sh \
               --base "origin/${base_ref}" \
-              --head "origin/${head_ref}" \
+              --head "${head_diff_ref}" \
               --pr-number "${pr_num}" \
               --config "/tmp/module-agents.json" \
               --output "${report_file}" || rc=$?
 
-            # 1. Delete any existing duplicate issue comments containing <!-- abeta-module-agent-review -->
-            local existing_comment_ids=""
-            existing_comment_ids="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${pr_num}/comments" \
-              --jq '.[] | select(.body | contains("<!-- abeta-module-agent-review -->")) | .id' || true)"
-            if [ -n "${existing_comment_ids}" ]; then
-              for cid in ${existing_comment_ids}; do
-                echo "Deleting duplicate issue comment #${cid} on PR #${pr_num}..."
-                gh api --method DELETE "repos/${GITHUB_REPOSITORY}/issues/comments/${cid}" >/dev/null 2>&1 || true
-              done
-            fi
+            PR_NUM="${pr_num}" STATIC_RC="${rc}" REPORT_FILE="${report_file}" python3 - <<'PYEOF'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
 
-            # 2. Deduplicate PR Reviews (update existing APPROVED review in-place or create single review)
-            if [ "${rc}" -eq 0 ]; then
-              local cr_ids=""
-              cr_ids="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
-                --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "CHANGES_REQUESTED") | .id' || true)"
-              for cr_id in ${cr_ids}; do
-                echo "Dismissing stale CHANGES_REQUESTED review #${cr_id} on PR #${pr_num}..."
-                gh api --method PUT \
-                  "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews/${cr_id}/dismissals" \
-                  -f message="Superseded by passing Module Code-Owner Agent review" >/dev/null 2>&1 || true
-              done
-              local latest_state=""
-              latest_state="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
-                --jq '[.[] | select(.user.login == "github-actions[bot]" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED"))] | last | .state // ""' || true)"
-              local approved_ids=""
-              approved_ids="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews" \
-                --jq '.[] | select(.user.login == "github-actions[bot]" and .state == "APPROVED") | .id' || true)"
-              if [ "${latest_state}" = "APPROVED" ] && [ -n "${approved_ids}" ]; then
-                local latest_rev_id=""
-                latest_rev_id="$(echo "${approved_ids}" | tail -n1)"
-                echo "Updating existing APPROVED review #${latest_rev_id} in-place on PR #${pr_num}..."
-                jq -Rs '{body: .}' "${report_file}" | gh api \
-                  --method PUT \
-                  "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews/${latest_rev_id}" \
-                  --input - >/dev/null
-                for rid in ${approved_ids}; do
-                  if [ "${rid}" != "${latest_rev_id}" ]; then
-                    echo "Collapsing older superseded review #${rid} on PR #${pr_num}..."
-                    jq -n '{body: "_Superseded by latest Module Code-Owner Agent review._"}' | gh api \
-                      --method PUT \
-                      "repos/${GITHUB_REPOSITORY}/pulls/${pr_num}/reviews/${rid}" \
-                      --input - >/dev/null 2>&1 || true
-                  fi
-                done
-              else
-                echo "Submitting single formal APPROVAL review on PR #${pr_num}..."
-                gh pr review "${pr_num}" --approve --body-file "${report_file}" || \
-                  gh pr review "${pr_num}" --comment --body-file "${report_file}" || true
-              fi
-            else
-              echo "Submitting formal CHANGES_REQUESTED review on PR #${pr_num}..."
-              gh pr review "${pr_num}" --request-changes --body-file "${report_file}" || \
-                gh pr review "${pr_num}" --comment --body-file "${report_file}" || true
-            fi
+          repo = os.environ["GITHUB_REPOSITORY"]
+          owner, repo_name = repo.split("/", 1)
+          pr_num = int(os.environ["PR_NUM"])
+          static_rc = int(os.environ["STATIC_RC"])
+          report_file = os.environ["REPORT_FILE"]
+          marker = "<!-- abeta-module-agent-review -->"
 
-            return "${rc}"
+
+          def gh(*args, input_text=None):
+              proc = subprocess.run(
+                  ["gh", *args],
+                  input=input_text,
+                  capture_output=True,
+                  text=True,
+                  shell=False,
+              )
+              return proc.returncode, proc.stdout, proc.stderr
+
+
+          # 1. Clean up duplicate issue comments carrying the module-agent marker
+          rc, out, _ = gh("api", "--paginate", "--slurp", f"repos/{repo}/issues/{pr_num}/comments")
+          if rc == 0 and out.strip():
+              try:
+                  pages = json.loads(out)
+                  for page in pages:
+                      for c in page if isinstance(page, list) else []:
+                          if marker in (c.get("body") or ""):
+                              cid = c.get("id")
+                              print(f"Deleting duplicate issue comment #{cid} on PR #{pr_num}...")
+                              gh("api", "--method", "DELETE", f"repos/{repo}/issues/comments/{cid}")
+              except ValueError:
+                  pass
+
+          # 2. Fetch live headRefOid and paginated reviewThreads via GraphQL
+          gql = (
+              "query($owner:String!,$name:String!,$num:Int!,$cursor:String){"
+              "repository(owner:$owner,name:$name){"
+              "pullRequest(number:$num){"
+              "headRefOid "
+              "reviewThreads(first:100,after:$cursor){"
+              "pageInfo{hasNextPage endCursor}"
+              "nodes{isResolved isOutdated path line comments(first:1){nodes{author{login}}}}"
+              "}}}}"
+          )
+          head_oid = ""
+          unresolved_threads = []
+          cursor = None
+          while True:
+              cmd = [
+                  "api", "graphql",
+                  "-f", f"query={gql}",
+                  "-f", f"owner={owner}",
+                  "-f", f"name={repo_name}",
+                  "-F", f"num={pr_num}",
+              ]
+              if cursor:
+                  cmd.extend(["-f", f"cursor={cursor}"])
+              rc, out, err = gh(*cmd)
+              if rc != 0:
+                  print(f"❌ GraphQL reviewThreads query failed on PR #{pr_num}: {err.strip()}", file=sys.stderr)
+                  sys.exit(1)
+              data = json.loads(out).get("data", {}).get("repository", {}).get("pullRequest", {})
+              if not head_oid:
+                  head_oid = data.get("headRefOid") or ""
+              rt = data.get("reviewThreads") or {}
+              for node in rt.get("nodes") or []:
+                  if not node.get("isResolved") and not node.get("isOutdated"):
+                      unresolved_threads.append(node)
+              page_info = rt.get("pageInfo") or {}
+              if page_info.get("hasNextPage") and page_info.get("endCursor"):
+                  cursor = page_info["endCursor"]
+              else:
+                  break
+
+          # 3. Fetch all PR reviews (paginated)
+          reviews = []
+          rc, out, err = gh("api", "--paginate", "--slurp", f"repos/{repo}/pulls/{pr_num}/reviews")
+          if rc != 0:
+              print(f"❌ REST reviews query failed on PR #{pr_num}: {err.strip()}", file=sys.stderr)
+              sys.exit(1)
+          if out.strip():
+              pages = json.loads(out)
+              for page in pages:
+                  if isinstance(page, list):
+                      reviews.extend(page)
+
+          reviews.sort(key=lambda r: (r.get("submitted_at") or "", int(r.get("id") or 0)))
+
+          # 4. Anti-rubber-stamp hold checks
+          hold_reasons = []
+
+          if unresolved_threads:
+              samples = []
+              for t in unresolved_threads[:5]:
+                  path = t.get("path") or "<general>"
+                  line = t.get("line")
+                  loc = f"`{path}:{line}`" if line else f"`{path}`"
+                  samples.append(loc)
+              extra = f" (+{len(unresolved_threads) - 5} more)" if len(unresolved_threads) > 5 else ""
+              hold_reasons.append(
+                  f"**{len(unresolved_threads)} unresolved non-outdated review thread(s)**: {', '.join(samples)}{extra}"
+              )
+
+          has_active_cr = {}
+          blocking_head_review = None
+          blocking_patterns = (
+              re.compile(r"\bNEEDS\s+FIXES\b", re.IGNORECASE),
+              re.compile(r"\bVERDICT\s*:\s*\*{0,2}\s*BLOCK(?:ED|ING)?\b", re.IGNORECASE),
+              re.compile(r"\*\*\s*\[P0\b", re.IGNORECASE),
+              re.compile(r"\*\*\s*\[P1\b", re.IGNORECASE),
+              re.compile(r"^\s*(?:[-*]\s*|\d+\.\s*)?(?:\*\*)?\[(?:P0|P1|BLOCKING)\b", re.IGNORECASE | re.MULTILINE),
+          )
+          clearance_rx = re.compile(r"\b(?:MERGE-READY|LGTM)\b", re.IGNORECASE)
+          zero_p0_rx = re.compile(r"\b0\s+\*{0,2}P0\*{0,2}\b", re.IGNORECASE)
+          zero_p1_rx = re.compile(r"\b0\s+\*{0,2}P1\*{0,2}\b", re.IGNORECASE)
+
+          for r in reviews:
+              user_obj = r.get("user") or {}
+              login = user_obj.get("login") or ""
+              is_bot = (user_obj.get("type") or "").lower() == "bot" or login.lower().endswith("[bot]")
+              state = r.get("state") or ""
+              body = r.get("body") or ""
+              is_module_bot = login == "github-actions[bot]" and marker in body
+
+              if not is_bot and state != "PENDING":
+                  if state == "CHANGES_REQUESTED":
+                      has_active_cr[login.lower()] = (login, True)
+                  elif state in ("APPROVED", "DISMISSED"):
+                      has_active_cr[login.lower()] = (login, False)
+
+              if state not in ("DISMISSED", "PENDING") and not is_module_bot and head_oid and r.get("commit_id") == head_oid:
+                  has_blocking = any(rx.search(body) for rx in blocking_patterns)
+                  has_clearance = (bool(clearance_rx.search(body)) or (bool(zero_p0_rx.search(body)) and bool(zero_p1_rx.search(body)))) and not has_blocking
+                  if has_blocking:
+                      blocking_head_review = (r.get("id"), login)
+                  elif has_clearance:
+                      blocking_head_review = None
+
+          active_cr_users = sorted(u for u, active in has_active_cr.values() if active)
+          if active_cr_users:
+              hold_reasons.append(
+                  f"**Active non-bot `CHANGES_REQUESTED` review(s)**: {', '.join(f'`@{u}`' for u in active_cr_users)}"
+              )
+
+          if blocking_head_review is not None:
+              rev_id, rev_login = blocking_head_review
+              hold_reasons.append(
+                  f"**Unresolved blocking review findings on HEAD `{head_oid[:7]}`**: review `#{rev_id}` by `@{rev_login}` contains `NEEDS FIXES` / `**[P0` / `**[P1` with no newer `MERGE-READY` / `LGTM` sign-off on the same commit"
+              )
+
+          bot_approved_ids = [
+              r["id"] for r in reviews
+              if (r.get("user") or {}).get("login") == "github-actions[bot]" and r.get("state") == "APPROVED"
+          ]
+          bot_cr_ids = [
+              r["id"] for r in reviews
+              if (r.get("user") or {}).get("login") == "github-actions[bot]" and r.get("state") == "CHANGES_REQUESTED"
+          ]
+          bot_decisive = [
+              r for r in reviews
+              if (r.get("user") or {}).get("login") == "github-actions[bot]"
+              and r.get("state") in ("APPROVED", "CHANGES_REQUESTED")
+          ]
+          latest_bot_state = bot_decisive[-1]["state"] if bot_decisive else ""
+
+          with open(report_file, "r", encoding="utf-8") as rf:
+              base_report = rf.read()
+
+
+          def dismiss_reviews(rids, msg):
+              for rid in rids:
+                  print(f"🧹 Dismissing stale bot review #{rid} on PR #{pr_num}...")
+                  gh(
+                      "api", "--method", "PUT",
+                      f"repos/{repo}/pulls/{pr_num}/reviews/{rid}/dismissals",
+                      "-f", f"message={msg}",
+                  )
+
+
+          def update_review_body(rid, body_text):
+              payload = json.dumps({"body": body_text})
+              gh(
+                  "api", "--method", "PUT",
+                  f"repos/{repo}/pulls/{pr_num}/reviews/{rid}",
+                  "--input", "-",
+                  input_text=payload,
+              )
+
+
+          def submit_non_approving_review(body_path):
+              if latest_bot_state == "CHANGES_REQUESTED" and bot_cr_ids:
+                  latest_cr_id = bot_cr_ids[-1]
+                  with open(body_path, "r", encoding="utf-8") as bf:
+                      update_review_body(latest_cr_id, bf.read())
+                  print(f"🔄 Updated existing changes-requested review #{latest_cr_id} in-place on PR #{pr_num}")
+              else:
+                  rc_rev, _, _ = gh("pr", "review", str(pr_num), "--request-changes", "--body-file", body_path)
+                  if rc_rev != 0:
+                      gh("pr", "review", str(pr_num), "--comment", "--body-file", body_path)
+
+
+          if hold_reasons:
+              dismiss_reviews(
+                  bot_approved_ids,
+                  "Dismissed: PR placed on HOLD due to unresolved review threads or blocking findings",
+              )
+              cleaned_lines = []
+              for ln in base_report.splitlines():
+                  if ln.strip() == marker:
+                      continue
+                  if ln.startswith("## 🤖 Module Code-Owner Agent Review"):
+                      continue
+                  cleaned_lines.append(ln)
+              hold_lines = [
+                  marker,
+                  "## 🤖 Module Code-Owner Agent Review — ⏸️ HOLD — Unresolved Review Findings",
+                  "",
+                  f"Automated approval is **blocked** on commit `{head_oid[:7] or 'HEAD'}` until all active review findings are resolved:",
+                  "",
+                  *[f"- {reason}" for reason in hold_reasons],
+                  "",
+                  "---",
+                  "",
+                  *cleaned_lines,
+              ]
+              hold_path = f"{report_file}.hold.md"
+              hold_body = "\n".join(hold_lines) + "\n"
+              with open(hold_path, "w", encoding="utf-8") as hf:
+                  hf.write(hold_body)
+              with open(report_file, "w", encoding="utf-8") as rf:
+                  rf.write(hold_body)
+              submit_non_approving_review(hold_path)
+              print(f"⏸️ HOLD — Unresolved Review Findings on PR #{pr_num}", file=sys.stderr)
+              sys.exit(1)
+
+          if static_rc != 0:
+              dismiss_reviews(
+                  bot_approved_ids,
+                  "Dismissed: superseded by failing static or module verification gates",
+              )
+              submit_non_approving_review(report_file)
+              print(f"❌ Submitted changes-requested review on PR #{pr_num}")
+              sys.exit(static_rc)
+
+          # All static/module gates passed AND zero unresolved review threads/findings
+          dismiss_reviews(bot_cr_ids, "Superseded by passing Module Code-Owner Agent static and module gates")
+
+          if latest_bot_state == "APPROVED" and bot_approved_ids:
+              latest_rev_id = bot_approved_ids[-1]
+              update_review_body(latest_rev_id, base_report)
+              print(f"🔄 Updated existing APPROVED review #{latest_rev_id} in-place on PR #{pr_num}")
+              for rid in bot_approved_ids:
+                  if rid != latest_rev_id:
+                      update_review_body(rid, "_Superseded by latest Module Code-Owner Agent review._")
+          else:
+              rc_app, _, _ = gh("pr", "review", str(pr_num), "--approve", "--body-file", report_file)
+              if rc_app != 0:
+                  gh("pr", "review", str(pr_num), "--comment", "--body-file", report_file)
+              print(f"✅ Submitted PR review (STATIC & MODULE GATES PASSED, 0 Unresolved Threads) on PR #{pr_num}")
+          sys.exit(0)
+          PYEOF
           }
 
           CURRENT_RC=0
@@ -164,5 +395,7 @@ jobs:
               --output "/tmp/module-agent-report-dispatch.md" || CURRENT_RC=$?
             cat "/tmp/module-agent-report-dispatch.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+          git checkout -f "${ORIGINAL_SHA}" 2>/dev/null || true
 
           exit "${CURRENT_RC}"

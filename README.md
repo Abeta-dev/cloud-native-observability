@@ -124,7 +124,7 @@ The platform automatically provisions production-grade Grafana dashboards with z
 6. **Transactional Outbox & CDC Health** (`outbox-cdc-health.json`):
    - Outbox pending queue depth, worker drain rate, dead-letter events (15m window), and CDC replication lag seconds.
 7. **Go Runtime, Workers, Cache & Circuit Breakers** (`go-runtime-workers-cache.json`):
-   - Go heap alloc/in-use/sys (`go_memstats_*`), GC pause duration & cycle rate (`go_gc_duration_seconds`), goroutine count (`go_goroutines`), bounded worker queue depth (`app_worker_queue_depth`), typed cache hit ratio (`app_cache_hits_total` / `app_cache_requests_total`), and circuit breaker states (`app_circuit_breaker_state`).
+   - Go heap alloc/in-use/sys (`go_memstats_*`), GC pause duration & cycle rate (`go_gc_duration_seconds`), goroutine count (`go_goroutines`), bounded worker queue depth (`app_workerpool_queue_depth`), typed cache hit ratio (`app_cache_hits_total` / (`app_cache_hits_total` + `app_cache_misses_total`)), and circuit breaker states (`app_circuit_breaker_state`).
 8. **Database Pool, Storage Capacity & Object Storage** (`database-pool-storage.json`):
    - Database connection pool saturation (`db_pool_checked_out` / `db_pool_max_open`), query P95 latency (`db_query_duration_seconds_bucket`), storage capacity with 14-day `predict_linear` forecast (`db_storage_used_bytes` / `db_storage_quota_bytes`), and object-storage operation rate, errors, and P95 latency.
 9. **VPS Host & Reverse-Proxy Edge Telemetry** (`vps-host-edge-proxy.json`):
@@ -167,7 +167,7 @@ To prevent expensive, ad-hoc PromQL range scans over long windows (1h, 6h, 3d) f
 - `job:http_requests:error_rate_3d`: Precomputes 3-day HTTP 5xx error percentage.
 
 ### Label Preservation & Alertmanager Routing
-All recording rules preserve essential telemetry dimension labels (`service`, `namespace`) using explicit `by (service, namespace)` aggregation clauses. Alert rules then bind operational routing metadata (`severity: critical`, `tier: slo`). This ensures downstream Alertmanager routes (e.g., PagerDuty for critical incidents vs. Slack for warnings) receive complete service metadata and environment context without label stripping, while inhibit rules (`equal: ["alertname", "cluster", "service", "namespace"]`) accurately suppress lower-priority warnings.
+All recording rules preserve essential telemetry dimension labels (`service`, `namespace`) using explicit `by (service, namespace)` aggregation clauses. Alert rules then bind operational routing metadata (`severity: critical`, `tier: slo`, `alert_group: slo_availability`). This ensures downstream Alertmanager routes (e.g., PagerDuty for critical incidents vs. Slack for warnings) receive complete service metadata and environment context without label stripping, while inhibit rules (`equal: ["alert_group", "cluster", "service", "namespace"]`) accurately suppress lower-priority warnings.
 
 ---
 
@@ -200,11 +200,11 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | Alert | Condition / PromQL | Severity | Golden Signal | Action |
 |---|---|:---:|:---:|---|
 | `ServiceDown` | `up == 0` for 1m | `critical` | Availability | Immediate on-call page via PagerDuty / Slack |
-| `HighErrorRate` | `rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.01` for 2m | `critical` | Errors | Page engineer; triage via Loki logs & APM |
-| `HighLatencyP99` | `histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0` for 2m | `warning` | Latency | Slack notification; inspect Tempo distributed traces |
-| `WorkerpoolQueueNearFull` | `app_workerpool_queue_depth / app_workerpool_queue_capacity > 0.85` for 2m | `warning` | Saturation | Slack notification; check async worker pool utilization |
+| `HighErrorRate` | `rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total{status!=""}[5m]) > 0.01` (`>= 30` req/5m) for 2m | `critical` | Errors | Page engineer; triage via Loki logs & APM |
+| `HighLatencyP99` | `histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0` (`>= 30` req/5m) for 2m | `warning` | Latency | Slack notification; inspect Tempo distributed traces |
+| `WorkerpoolQueueNearFull` | `app_workerpool_queue_depth / (app_workerpool_queue_capacity > 0) > 0.85` for 2m | `warning` | Saturation | Slack notification; check async worker pool utilization |
 | `OutboundHTTPClientErrorRateHigh` | `sum(rate(http_client_requests_total{status=~"5..|error"}[5m])) by (service, target) / (sum(rate(http_client_requests_total[5m])) by (service, target) > 0) > 0.05` (`>= 20` req/5m) for 2m | `warning` | Errors (Outbound) | Slack notification; inspect downstream target spans & circuit breakers |
-| `HTTPRequestTimeoutSpike` | `sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total[5m])) by (service, instance) > 0) > 0.01` (`>= 50` req/5m) for 2m | `critical` | Latency / Errors | Immediate page; inspect Tempo traces & `ginmw.Timeout` deadline breaches |
+| `HTTPRequestTimeoutSpike` | `sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0) > 0.01` (`>= 50` req/5m) for 2m | `critical` | Latency / Errors | Immediate page; inspect Tempo traces & `ginmw.Timeout` deadline breaches |
 | `FrontendUnhandledErrorBurst` | `sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5` for 2m | `warning` | Errors (RUM) | Slack notification; inspect `frontend-rum-errors.json` & Loki |
 | `FrontendMainThreadFreezeSpike` | `histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500` for 2m | `warning` | Latency (RUM) | Slack notification; inspect client long tasks & payloads |
 | `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / sum(rate(rum_api_requests_total[5m])) by (service_name) > 0.02` for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
@@ -218,12 +218,12 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `DBConnectionPoolSaturation` | `db_pool_checked_out / db_pool_max_open > 0.85` for 5m | `warning` | Saturation (DB) | Inspect `database-pool-storage.json` & slow queries |
 | `DBStorageQuotaWarning` / `DBStorageQuotaCritical` | `db_storage_used_bytes / db_storage_quota_bytes > 0.80` / `0.90` | `warning` / `critical` | Saturation (DB) | Archive stale data or expand database storage quota |
 | `CircuitBreakerOpen` | `app_circuit_breaker_state == 2` for 1m | `critical` | Availability | Inspect downstream dependency outage & fallback paths |
-| `HighAuthDeniedBurst` | HTTP `401`/`403` `> 50` in 5m AND ratio `> 20%` for 5m | `warning` | Security | Investigate credential stuffing, RBAC probing, or JWKS key drift |
-| `AnomalousBulkExportBurst` | `sum by (job) (increase(audit_export_requests_total[15m])) > 25` for 5m | `warning` | Compliance | Audit bulk CSV/PDF export spikes for exfiltration or client loops |
+| `HighAuthDeniedBurst` | HTTP `401`/`403` `> 50` in 5m AND ratio `> 20%` (`status!=""` denominator, `by (service)`) for 5m | `warning` | Security | Investigate credential stuffing, RBAC probing, or JWKS key drift |
+| `AnomalousBulkExportBurst` | `sum by (service) (increase(audit_export_requests_total[15m])) > 25` for 5m | `warning` | Compliance | Audit bulk CSV/PDF export spikes for exfiltration or client loops |
 | `FeatureFlagKillSwitchActive` | Critical feature flag disabled (`enabled == 0` & `critical == 1`) for 15m | `warning` | Availability / Control | Verify intentional kill-switch window or re-enable gradually |
-| `LongRunningImpersonationSession` | `max by (job) (impersonation_session_age_seconds) > 3600` for 5m | `critical` | Security | Force-revoke overdue privileged impersonation session & check TTL sweeper |
-| `ServerlessDBPoolSaturationHigh` | `pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1) > 0.85` (`max_conns <= 10`) for 5m | `warning` | Saturation (DB) | Inspect slow queries/long transactions on serverless or PgBouncer txn pools |
-| `ServerlessDBPoolWaitLatencyHigh` | `rate(pgxpool_empty_acquire_count_total[5m]) > 1` AND pool saturation `> 80%` for 5m | `critical` | Saturation (DB) | Immediate page; mitigate active `pgxpool` connection-starvation queuing |
+| `LongRunningImpersonationSession` | `max by (service) (impersonation_session_age_seconds) > 3600` for 5m | `critical` | Security | Force-revoke overdue privileged impersonation session via Loki audit logs & check TTL sweeper |
+| `ServerlessDBPoolSaturationHigh` | `pgxpool_acquired_conns / (pgxpool_max_conns > 1) > 0.85` (`1 < max_conns <= 10`, with `db_pool_*` fallback) for 5m | `warning` | Saturation (DB) | Inspect slow queries/long transactions on serverless or PgBouncer txn pools |
+| `ServerlessDBPoolWaitLatencyHigh` | `rate(pgxpool_empty_acquire_count_total[5m]) > 1` AND pool saturation `> 80%` (`0 < max_conns <= 10`, with `db_pool_*` fallback) for 5m | `critical` | Saturation (DB) | Immediate page; mitigate active `pgxpool` connection-starvation queuing |
 
 ---
 

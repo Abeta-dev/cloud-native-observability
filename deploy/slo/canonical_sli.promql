@@ -10,5 +10,8 @@
 #   low-cardinality route templates (e.g. /users/:id, /orders/:uuid, /healthz).
 # - High-cardinality entity IDs, client IPs, and query parameters must be captured
 #   in OpenTelemetry trace attributes or Loki log streams, never metric labels.
+# - Denominator filters {status!=""} to exclude unlabeled summary counters
+#   emitted alongside per-status series by go-libs/ginmw.MetricsEndpoint()
+#   (prevents 2x denominator double-counting).
 # ==============================================================================
-(sum(rate(http_requests_total{status=~"5.."}[{{WINDOW}}])) or vector(0)) / (sum(rate(http_requests_total[{{WINDOW}}])) > 0) or vector(0)
+(sum(rate(http_requests_total{status=~"5.."}[{{WINDOW}}])) or vector(0)) / (sum(rate(http_requests_total{status!=""}[{{WINDOW}}])) > 0) or vector(0)

@@ -11,7 +11,7 @@ groups:
   - name: slo.low_traffic_guard
     rules:
       - record: job:http_requests:volume_5m
-        expr: sum by (service) (increase(http_requests_total[5m]))
+        expr: sum by (service) (increase(http_requests_total{status!=""}[5m]))
 
       - record: job:http_requests:errors_5m
         expr: sum by (service) (increase(http_requests_total{status=~"5.."}[5m]))
@@ -21,10 +21,10 @@ groups:
           (
             sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
             or
-            (0 * sum by (service) (rate(http_requests_total[5m])))
+            (0 * sum by (service) (rate(http_requests_total{status!=""}[5m])))
           )
           /
-          (sum by (service) (rate(http_requests_total[5m])) > 0)
+          (sum by (service) (rate(http_requests_total{status!=""}[5m])) > 0)
 
       # Fires only when 5xx error ratio exceeds 5% AND minimum traffic (>=30 req/5m)
       # AND minimum error volume (>=3 5xx/5m) are satisfied, preventing false pages
@@ -40,6 +40,7 @@ groups:
         labels:
           severity: warning
           tier: slo
+          alert_group: slo_availability
         annotations:
           summary: "Volume-gated HTTP 5xx error burst on {{ $labels.service }}"
           description: "Service {{ $labels.service }} exceeded 5% HTTP 5xx error ratio with at least 30 requests and 3 errors over 5 minutes."
@@ -82,6 +83,7 @@ groups:
         for: 5m
         labels:
           severity: warning
+          alert_group: host_disk_usage
         annotations:
           summary: "Host root filesystem usage > 80% on {{ $labels.instance }}"
           description: "Root filesystem utilization on {{ $labels.instance }} exceeded 80% for more than 5 minutes."
@@ -99,6 +101,7 @@ groups:
         for: 5m
         labels:
           severity: critical
+          alert_group: host_disk_usage
         annotations:
           summary: "Host root filesystem usage > 90% on {{ $labels.instance }}"
           description: "Root filesystem utilization on {{ $labels.instance }} exceeded 90% for more than 5 minutes."
@@ -116,6 +119,7 @@ groups:
         for: 15m
         labels:
           severity: warning
+          alert_group: host_disk_usage
         annotations:
           summary: "Host root filesystem predicted to fill within 14 days on {{ $labels.instance }}"
           description: "Based on the 6-hour consumption trend, root disk space on {{ $labels.instance }} is forecast to reach zero within 14 days."
@@ -146,6 +150,7 @@ groups:
         for: 10m
         labels:
           severity: warning
+          alert_group: db_storage_quota
         annotations:
           summary: "Database storage usage > 80% of quota on {{ $labels.service }}"
           description: "Database storage usage for {{ $labels.service }} exceeded 80% of configured storage quota for more than 10 minutes."
@@ -156,6 +161,7 @@ groups:
         for: 5m
         labels:
           severity: critical
+          alert_group: db_storage_quota
         annotations:
           summary: "Database storage usage > 90% of quota on {{ $labels.service }}"
           description: "Database storage usage for {{ $labels.service }} exceeded 90% of configured storage quota for more than 5 minutes."

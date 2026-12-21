@@ -5,9 +5,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -36,7 +39,7 @@ func TestCircuitBreakerLifecycleAndWatchdog(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	otelEndpoint = srv.URL
+	setOTLPEndpoint(srv.URL)
 	c := newCircuitBreaker()
 	c.openTimeout = 10 * time.Millisecond
 
@@ -118,8 +121,8 @@ func TestInitAppAndOTLPDispatch(t *testing.T) {
 
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 	initApp(ctx)
-	if otelEndpoint != "http://otel-collector:4318" {
-		t.Fatalf("expected default otelEndpoint, got %s", otelEndpoint)
+	if getOTLPEndpoint() != "http://otel-collector:4318" {
+		t.Fatalf("expected default otelEndpoint, got %s", getOTLPEndpoint())
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -129,8 +132,8 @@ func TestInitAppAndOTLPDispatch(t *testing.T) {
 
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", srv.URL)
 	initApp(ctx)
-	if otelEndpoint != srv.URL {
-		t.Fatalf("expected custom otelEndpoint %s, got %s", srv.URL, otelEndpoint)
+	if getOTLPEndpoint() != srv.URL {
+		t.Fatalf("expected custom otelEndpoint %s, got %s", srv.URL, getOTLPEndpoint())
 	}
 
 	// Test sendOTLPLog with all severity levels and attribute value types
@@ -145,14 +148,16 @@ func TestInitAppAndOTLPDispatch(t *testing.T) {
 	sendOTLPLog("", "", slog.LevelWarn, "warn msg")
 	sendOTLPLog("trace-err", "span-err", slog.LevelError, "err msg")
 
-	// Test postOTLP error branches: invalid URL and unreachable server
-	otelEndpoint = "://invalid-url"
+	// Test postOTLP error branches: marshal failure, invalid URL, and unreachable server
+	postOTLP("/v1/logs", map[string]any{"unmarshalable": make(chan int)})
+
+	setOTLPEndpoint("://invalid-url")
 	postOTLP("/v1/logs", map[string]any{"test": "invalid"})
 
-	otelEndpoint = "http://127.0.0.1:1"
+	setOTLPEndpoint("http://127.0.0.1:1")
 	postOTLP("/v1/logs", map[string]any{"test": "unreachable"})
 
-	otelEndpoint = srv.URL
+	setOTLPEndpoint(srv.URL)
 
 	// Test saturated otlpSem drop branch in dispatchOTLP
 	otlpWG.Wait()
@@ -176,7 +181,7 @@ func TestHTTPHandlersAndServer(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	otelEndpoint = srv.URL
+	setOTLPEndpoint(srv.URL)
 
 	taskExecDelay = 5 * time.Millisecond
 	cb = newCircuitBreaker()
@@ -286,7 +291,7 @@ func TestMainFunc(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
-	otelEndpoint = srv.URL
+	setOTLPEndpoint(srv.URL)
 
 	origListen := listenAndServe
 	origExit := exitFunc
@@ -322,4 +327,183 @@ func TestMainFunc(t *testing.T) {
 	}
 
 	otlpWG.Wait()
+}
+
+func TestHistogramBucketsMonotonicAndBoundedByInf(t *testing.T) {
+	origMetrics := metrics
+	metrics = &Metrics{}
+	defer func() { metrics = origMetrics }()
+
+	// Record observations across fast, mid, slow, and >10s overflow buckets
+	recordDuration(0.002) // <= 0.005
+	recordDuration(0.080) // <= 0.100
+	recordDuration(2.000) // <= 2.500
+	recordDuration(12.50) // > 10.000 (only +Inf)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	handleMetrics(rec, req)
+
+	body, _ := io.ReadAll(rec.Result().Body)
+	lines := strings.Split(string(body), "\n")
+
+	bucketCounts := make(map[string]uint64)
+	var orderedBuckets []uint64
+	var infCount uint64
+	var totalCount uint64
+	var sawInf, sawCount bool
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "http_request_duration_seconds_bucket{") {
+			fields := strings.Fields(line)
+			val, err := strconv.ParseUint(fields[1], 10, 64)
+			if err != nil {
+				t.Fatalf("failed to parse bucket value in %q: %v", line, err)
+			}
+			leStart := strings.Index(line, `le="`) + len(`le="`)
+			leEnd := strings.Index(line[leStart:], `"`) + leStart
+			leLabel := line[leStart:leEnd]
+			bucketCounts[leLabel] = val
+			if leLabel == "+Inf" {
+				infCount = val
+				sawInf = true
+			} else {
+				orderedBuckets = append(orderedBuckets, val)
+			}
+		} else if strings.HasPrefix(line, "http_request_duration_seconds_count{") {
+			fields := strings.Fields(line)
+			val, err := strconv.ParseUint(fields[1], 10, 64)
+			if err != nil {
+				t.Fatalf("failed to parse count value in %q: %v", line, err)
+			}
+			totalCount = val
+			sawCount = true
+		}
+	}
+
+	if !sawInf || !sawCount {
+		t.Fatalf("expected both +Inf bucket and _count in /metrics output")
+	}
+	if infCount != 4 || totalCount != 4 {
+		t.Fatalf("expected +Inf=4 and _count=4, got +Inf=%d _count=%d", infCount, totalCount)
+	}
+	if len(orderedBuckets) != len(leThresholds) {
+		t.Fatalf("expected %d finite buckets, got %d", len(leThresholds), len(orderedBuckets))
+	}
+
+	var prev uint64
+	for i, b := range orderedBuckets {
+		if b < prev {
+			t.Fatalf("histogram bucket[%d]=%d < previous=%d (non-monotonic)", i, b, prev)
+		}
+		if b > infCount {
+			t.Fatalf("histogram bucket[%d]=%d > +Inf=%d (double-cumulative inflation)", i, b, infCount)
+		}
+		prev = b
+	}
+
+	expected := map[string]uint64{
+		"0.005":  1,
+		"0.010":  1,
+		"0.100":  2,
+		"2.500":  3,
+		"10.000": 3,
+		"+Inf":   4,
+	}
+	for le, want := range expected {
+		if got := bucketCounts[le]; got != want {
+			t.Fatalf("bucket le=%q: got %d, want %d", le, got, want)
+		}
+	}
+
+	// Negative, NaN, and Inf durations are clamped to 0 (first bucket)
+	recordDuration(-0.5)
+	recordDuration(math.NaN())
+	recordDuration(math.Inf(1))
+	if got := metrics.durationCount.Load(); got != 7 {
+		t.Fatalf("expected durationCount=7 after clamped samples, got %d", got)
+	}
+	if got := metrics.durationBuckets[0].Load(); got != 4 {
+		t.Fatalf("expected first bucket=4 after clamped samples, got %d", got)
+	}
+}
+
+func TestWorkerPoolAtomicAdmissionAndConcurrentMetricsRace(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	setOTLPEndpoint(srv.URL)
+
+	origMetrics := metrics
+	metrics = &Metrics{}
+	defer func() {
+		otlpWG.Wait()
+		metrics = origMetrics
+	}()
+
+	// completeTask on zero depth must never underflow below 0
+	completeTask()
+	if got := metrics.poolQueueDepth.Load(); got != 0 {
+		t.Fatalf("expected poolQueueDepth=0 without underflow, got %d", got)
+	}
+
+	// Concurrent burst of enqueue + duration recording + /metrics scraping
+	var wg sync.WaitGroup
+	var admitted atomic.Int64
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			if depth, ok := tryEnqueueTask(); ok {
+				admitted.Add(1)
+				if depth > maxWorkerQueueCapacity {
+					t.Errorf("admitted depth %d exceeded capacity %d", depth, maxWorkerQueueCapacity)
+				}
+			}
+			recordDuration(float64(idx%5) * 0.05)
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+			handleMetrics(rec, req)
+			lines := strings.Split(rec.Body.String(), "\n")
+			var prev uint64
+			var infVal, countVal uint64
+			for _, ln := range lines {
+				if strings.HasPrefix(ln, "http_request_duration_seconds_bucket{") {
+					v, err := strconv.ParseUint(strings.Fields(ln)[1], 10, 64)
+					if err != nil {
+						t.Errorf("parse bucket error: %v", err)
+						continue
+					}
+					if strings.Contains(ln, `le="+Inf"`) {
+						infVal = v
+					} else {
+						if v < prev {
+							t.Errorf("non-monotonic bucket snapshot: %d < %d", v, prev)
+						}
+						prev = v
+					}
+				} else if strings.HasPrefix(ln, "http_request_duration_seconds_count{") {
+					countVal, _ = strconv.ParseUint(strings.Fields(ln)[1], 10, 64)
+				}
+			}
+			if prev > infVal || infVal != countVal {
+				t.Errorf("inconsistent snapshot: lastBucket=%d +Inf=%d count=%d", prev, infVal, countVal)
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	if admitted.Load() != maxWorkerQueueCapacity {
+		t.Fatalf("expected exactly %d admitted tasks, got %d", maxWorkerQueueCapacity, admitted.Load())
+	}
+	if depth := metrics.poolQueueDepth.Load(); depth != maxWorkerQueueCapacity {
+		t.Fatalf("expected final queue depth %d, got %d", maxWorkerQueueCapacity, depth)
+	}
+	for i := int64(0); i < maxWorkerQueueCapacity+3; i++ {
+		completeTask()
+	}
+	if depth := metrics.poolQueueDepth.Load(); depth != 0 {
+		t.Fatalf("expected queue depth clamped to 0 after completions, got %d", depth)
+	}
 }

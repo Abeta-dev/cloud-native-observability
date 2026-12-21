@@ -251,8 +251,6 @@ VALID_METRICS = {
     "go_gc_duration_seconds_sum",
     "go_gc_duration_seconds_count",
     "go_goroutines",
-    "app_worker_queue_depth",
-    "app_cache_requests_total",
     # Database Connection Pool, Storage Capacity & Object Storage Telemetry
     "db_pool_checked_out",
     "db_pool_max_open",
@@ -666,8 +664,10 @@ def verify_ast_equivalence(canonical_ast, target_ast, context_name):
     if t_status_matcher != c_status_matcher:
         raise ValueError(f"[{context_name}] Numerator status matcher mismatch: {t_status_matcher} vs expected {c_status_matcher}")
 
-    if "status" in t_den_sel.matchers:
-        raise ValueError(f"[{context_name}] Denominator has unexpected status filter: {t_den_sel.matchers['status']}")
+    c_den_status = c_den_sel.matchers.get("status")
+    t_den_status = t_den_sel.matchers.get("status")
+    if t_den_status != c_den_status:
+        raise ValueError(f"[{context_name}] Denominator status matcher mismatch: {t_den_status} vs expected {c_den_status}")
 
     if t_num_sel.window != t_den_sel.window:
         raise ValueError(f"[{context_name}] Window mismatch between numerator [{t_num_sel.window}] and denominator [{t_den_sel.window}]")

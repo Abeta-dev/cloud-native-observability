@@ -18,23 +18,34 @@ groups:
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#servicedown"
 
       # -------------------------------------------------------------------------
-      # 2. Errors: High Error Rate (> 1% 5xx over 5 minutes)
+      # 2. Errors: High Error Rate (> 1% 5xx over 5 minutes, >= 30 reqs/5m)
       # -------------------------------------------------------------------------
       - alert: HighErrorRate
-        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, instance) / sum(rate(http_requests_total[5m])) by (service, instance) > 0.01
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, instance)
+            /
+            (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0)
+          ) > 0.01
+          and
+          sum(increase(http_requests_total{status!=""}[5m])) by (service, instance) >= 30
         for: 2m
         labels:
           severity: critical
+          alert_group: slo_availability
         annotations:
           summary: "High HTTP 5xx error rate detected"
           description: "HTTP 5xx error rate exceeds 1% (0.01) over the last 5 minutes on {{ $labels.service }} ({{ $labels.instance }})."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#higherrorrate"
 
       # -------------------------------------------------------------------------
-      # 3. Latency: High P99 Duration (> 1.0s over 5 minutes)
+      # 3. Latency: High P99 Duration (> 1.0s over 5 minutes, >= 30 reqs/5m)
       # -------------------------------------------------------------------------
       - alert: HighLatencyP99
-        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0
+        expr: |
+          histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0
+          and
+          sum(increase(http_request_duration_seconds_bucket{le="+Inf"}[5m])) by (service) >= 30
         for: 2m
         labels:
           severity: warning
@@ -47,7 +58,7 @@ groups:
       # 4. Saturation: Worker Pool Queue Near Full (> 85% capacity)
       # -------------------------------------------------------------------------
       - alert: WorkerpoolQueueNearFull
-        expr: app_workerpool_queue_depth / app_workerpool_queue_capacity > 0.85
+        expr: app_workerpool_queue_depth / (app_workerpool_queue_capacity > 0) > 0.85
         for: 2m
         labels:
           severity: warning
@@ -86,13 +97,14 @@ groups:
           (
             sum(rate(http_requests_total{status="504"}[5m])) by (service, instance)
             /
-            (sum(rate(http_requests_total[5m])) by (service, instance) > 0)
+            (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0)
           ) > 0.01
           and
-          sum(increase(http_requests_total[5m])) by (service, instance) >= 50
+          sum(increase(http_requests_total{status!=""}[5m])) by (service, instance) >= 50
         for: 2m
         labels:
           severity: critical
+          alert_group: slo_availability
         annotations:
           summary: "HTTP 504 request timeout spike on {{ $labels.service }}"
           description: "HTTP 504 request timeout rate exceeds 1% (0.01) with at least 50 requests over the last 5 minutes on {{ $labels.service }} ({{ $labels.instance }})."

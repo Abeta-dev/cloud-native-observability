@@ -13,61 +13,71 @@ groups:
       # (>20%) breach simultaneously, preventing false pages on isolated 401/403s
       # during low-traffic windows while detecting credential stuffing, RBAC
       # probing, or misconfigured JWT signing/verification keys.
+      # Denominator filters {status!=""} to exclude unlabeled summary counters
+      # emitted by go-libs/ginmw.MetricsEndpoint() (prevents 2x double-counting).
       - alert: HighAuthDeniedBurst
         expr: |
           (
-            sum by (job) (rate(http_requests_total{status=~"401|403"}[5m])) * 300 > 50
+            sum by (service) (rate(http_requests_total{status=~"401|403"}[5m])) * 300 > 50
           )
           and
           (
             (
-              sum by (job) (rate(http_requests_total{status=~"401|403"}[5m]))
+              sum by (service) (rate(http_requests_total{status=~"401|403"}[5m]))
               /
-              clamp_min(sum by (job) (rate(http_requests_total[5m])), 1e-9)
+              (sum by (service) (rate(http_requests_total{status!=""}[5m])) > 0)
             ) > 0.20
           )
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Elevated HTTP 401/403 authorization-denied burst on {{ $labels.job }}"
-          description: "Job {{ $labels.job }} exceeded 50 HTTP 401/403 responses per 5 minutes and a 20% denied-request ratio for more than 5 minutes, indicating potential credential stuffing, RBAC probing, or misconfigured JWT verification keys."
+          summary: "Elevated HTTP 401/403 authorization-denied burst on {{ $labels.service }}"
+          description: >-
+            Service {{ $labels.service }} exceeded 50 HTTP 401/403 responses per 5 minutes
+            and a 20% denied-request ratio for more than 5 minutes, indicating potential
+            credential stuffing, RBAC probing, or misconfigured JWT verification keys.
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#highauthdeniedburst"
 
       # Detects anomalous bulk data export spikes across CSV/PDF/bulk export
       # endpoints that may indicate unauthorized mass data exfiltration.
       - alert: AnomalousBulkExportBurst
-        expr: sum by (job) (increase(audit_export_requests_total[15m])) > 25
+        expr: sum by (service) (increase(audit_export_requests_total[15m])) > 25
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Anomalous bulk export request burst on {{ $labels.job }}"
-          description: "Job {{ $labels.job }} processed more than 25 bulk export requests within 15 minutes for more than 5 minutes, indicating potential mass data exfiltration via CSV/PDF/bulk export endpoints."
+          summary: "Anomalous bulk export request burst on {{ $labels.service }}"
+          description: "Service {{ $labels.service }} processed more than 25 bulk export requests within 15 minutes for more than 5 minutes, indicating potential mass data exfiltration via CSV/PDF/bulk export endpoints."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#anomalousbulkexportburst"
 
       # Alerts when a critical feature flag remains globally disabled (kill-switch
       # active) longer than 15 minutes.
       - alert: FeatureFlagKillSwitchActive
-        expr: max by (job, flag_key) (feature_flag_enabled == 0 and on(job, flag_key) feature_flag_critical == 1)
+        expr: max by (service, flag_key) (feature_flag_enabled == 0 and on(service, flag_key) feature_flag_critical == 1)
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: "Critical feature flag {{ $labels.flag_key }} disabled on {{ $labels.job }}"
-          description: "Critical feature flag {{ $labels.flag_key }} on {{ $labels.job }} has remained globally disabled for more than 15 minutes."
+          summary: "Critical feature flag {{ $labels.flag_key }} disabled on {{ $labels.service }}"
+          description: "Critical feature flag {{ $labels.flag_key }} on {{ $labels.service }} has remained globally disabled for more than 15 minutes."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#featureflagkillswitchactive"
 
-      # Alerts if any privileged support impersonation session exceeds its
-      # strict 1-hour (3600s) maximum lifetime.
+      # Alerts if the oldest active privileged support impersonation session
+      # exceeds its strict 1-hour (3600s) maximum lifetime. Aggregated strictly
+      # by (service) — never attach unbounded session_id labels to Prometheus
+      # gauges (identify specific sessions via structured Loki audit logs).
       - alert: LongRunningImpersonationSession
-        expr: max by (job, session_id) (impersonation_session_age_seconds) > 3600
+        expr: max by (service) (impersonation_session_age_seconds) > 3600
         for: 5m
         labels:
           severity: critical
         annotations:
-          summary: "Privileged impersonation session {{ $labels.session_id }} exceeded 1-hour limit on {{ $labels.job }}"
-          description: "Active privileged support impersonation session {{ $labels.session_id }} on {{ $labels.job }} has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes."
+          summary: "Privileged impersonation session exceeded 1-hour limit on {{ $labels.service }}"
+          description: >-
+            An active privileged support impersonation session on {{ $labels.service }}
+            has exceeded the 3600-second (1-hour) maximum lifetime for more than 5 minutes.
+            Inspect structured Loki audit logs to identify and revoke the overdue session.
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#longrunningimpersonationsession"
 
   # ---------------------------------------------------------------------------
@@ -75,25 +85,39 @@ groups:
   # ---------------------------------------------------------------------------
   - name: serverless_db_pool_alerts
     rules:
-      # Tailored for low-MaxConns (<=10) serverless or PgBouncer transaction-mode
+      # Tailored for low-MaxConns (2..10) serverless or PgBouncer transaction-mode
       # connection pools where traditional 100-connection thresholds fire too late.
+      # Guards > 0 (prevents max_conns == 0 false fires) and > 1 (prevents 1/1
+      # false saturation on single-connection pools); supports both pgxpool_*
+      # and canonical db_pool_checked_out / db_pool_max_open metrics.
       - alert: ServerlessDBPoolSaturationHigh
-        expr: (pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.85 and pgxpool_max_conns <= 10
+        expr: |
+          ((pgxpool_acquired_conns / (pgxpool_max_conns > 1)) > 0.85 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10)
+          or
+          ((db_pool_checked_out / (db_pool_max_open > 1)) > 0.85 and db_pool_max_open > 0 and db_pool_max_open <= 10)
         for: 5m
         labels:
           severity: warning
+          alert_group: serverless_db_pool
         annotations:
           summary: "Serverless DB pool saturation > 85% on {{ or $labels.service $labels.job }}"
           description: "Low-MaxConns serverless database pool{{ if $labels.pool }} ({{ $labels.pool }}){{ end }} on {{ or $labels.service $labels.job }} exceeded 85% acquired connection utilization for more than 5 minutes."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#serverlessdbpoolsaturationhigh"
 
       # Detects active connection-starvation queuing where requests must wait for
-      # an empty acquire while a low-MaxConns (<=10) serverless pool is above 80% saturation.
+      # an empty acquire while a low-MaxConns (1..10) serverless pool is above 80%
+      # saturation. Explicitly guards max_conns > 0 to avoid zero-capacity false fires.
       - alert: ServerlessDBPoolWaitLatencyHigh
-        expr: rate(pgxpool_empty_acquire_count_total[5m]) > 1 and (pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80 and pgxpool_max_conns <= 10
+        expr: |
+          rate(pgxpool_empty_acquire_count_total[5m]) > 1 and (
+            ((pgxpool_acquired_conns / (pgxpool_max_conns > 0)) > 0.80 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10)
+            or
+            ((db_pool_checked_out / (db_pool_max_open > 0)) > 0.80 and db_pool_max_open > 0 and db_pool_max_open <= 10)
+          )
         for: 5m
         labels:
           severity: critical
+          alert_group: serverless_db_pool
         annotations:
           summary: "Serverless DB pool connection starvation on {{ or $labels.service $labels.job }}"
           description: "Pool{{ if $labels.pool }} ({{ $labels.pool }}){{ end }} on {{ or $labels.service $labels.job }} exceeded 1 empty acquire/sec above 80% saturation for >5m, indicating connection-starvation queuing."

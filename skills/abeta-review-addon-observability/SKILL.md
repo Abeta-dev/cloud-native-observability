@@ -10,10 +10,11 @@ Pair this addon with `skills/abeta-ruthless-pr-review/SKILL.md` for every PR in 
 ## Observability Ruthless Checklist
 
 1. **PromQL Correctness, Scope & Cardinality Discipline**
-   - Guard every division with `clamp_min(denominator, 1)` or `clamp_min(..., 1e-9)` so zero-capacity/idle pools never produce `NaN`/`Inf` or drop series.
-   - Scope specialized alerts accurately (e.g., serverless DB pool alerts MUST include `and pgxpool_max_conns <= 10` so traditional 50–100 connection pools do not false-page).
-   - Preserve actionable incident-response labels (`job`/`service`, `flag_key`, `session_id` for bounded active admin sessions) in `by (...)` aggregations AND surface them in `summary`/`description` annotations while rejecting unbounded user-ID/URL cardinality.
-   - Gate noisy rate alerts with both absolute volume AND ratio thresholds (`and`) plus explicit `for:` windows.
+   - Guard every division with explicit `(denominator > 0)` (or `> 1` for multi-connection pool utilization thresholds so `max_conns == 0` and 1-connection `MaxConns == 1` pools never produce `+Inf`/`NaN` or false saturation fires).
+   - Filter total `http_requests_total` denominators and volume queries with `{status!=""}` so unlabeled summary counters emitted alongside status-labeled series (e.g., `go-libs/ginmw.MetricsEndpoint()`) never cause 2x denominator double-counting.
+   - Scope specialized alerts accurately (e.g., serverless DB pool alerts MUST include `and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10`, with canonical `db_pool_*` fallback parity, so traditional 50–100 connection pools do not false-page).
+   - Preserve low-cardinality actionable routing labels (`service`, `flag_key`, `alert_group`) in `by (...)` aggregations AND surface them in `summary`/`description` annotations while strictly rejecting unbounded `session_id`/user-ID/URL cardinality.
+   - Gate noisy rate alerts with both absolute volume AND ratio thresholds (`and`) plus explicit `for:` windows, and pair critical/warning rules with matching `alert_group` labels for Alertmanager inhibition.
 2. **Promtool Boundary Test Completeness**
    - Every alert rule MUST have unit tests in `*-test.yaml` covering BOTH:
      - Firing cases (before `for:` = empty, after `for:` = exact labels & annotations), AND

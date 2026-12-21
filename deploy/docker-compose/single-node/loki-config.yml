@@ -70,6 +70,7 @@ limits_config:
             - service.name
             - service
             - deployment.environment
+            - deployment.environment.name
             - environment
             - level
             - app
@@ -88,6 +89,7 @@ distributor:
       - service.name
       - service
       - deployment.environment
+      - deployment.environment.name
       - environment
       - level
       - app

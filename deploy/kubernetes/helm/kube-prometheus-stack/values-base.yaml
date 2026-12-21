@@ -43,9 +43,24 @@ alertmanager:
     inhibit_rules:
       - target_matchers:
           - severity = "warning"
+          - alert_group != ""
+          - service != ""
         source_matchers:
           - severity = "critical"
-        equal: ["alertname", "cluster", "service", "namespace"]
+          - alert_group != ""
+          - service != ""
+        equal: ["alert_group", "cluster", "service", "namespace"]
+      - target_matchers:
+          - severity = "warning"
+          - alert_group != ""
+          - instance != ""
+          - service = ""
+        source_matchers:
+          - severity = "critical"
+          - alert_group != ""
+          - instance != ""
+          - service = ""
+        equal: ["alert_group", "cluster", "instance"]
     receivers:
       - name: "slack-warnings"
         slack_configs:

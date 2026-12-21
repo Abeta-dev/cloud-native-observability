@@ -13,7 +13,7 @@ Every service runs with `network_mode: host` and binds exclusively to `127.0.0.1
 
 | Service | Multi-Arch Image (`arm64` / `amd64`) | Loopback Binding (`127.0.0.1`) | Retention / Storage Cap | Hard Memory Cap |
 | :--- | :--- | :--- | :--- | :---: |
-| **OTel Collector** | `otel/opentelemetry-collector-contrib:0.98.0` | `:4317` (gRPC), `:4318` (HTTP), `:8888`, `:8889`, `:13133` | Pass-through (`memory_limiter` `192 MiB`, `transform/pii_redaction`) | `256 MiB` |
+| **OTel Collector** | `otel/opentelemetry-collector-contrib:0.98.0` | `:4317` (gRPC), `:4318` (HTTP), `:8888`, `:8889`, `:8890`, `:13133` | Pass-through (`memory_limiter` `192 MiB`, `transform/pii_redaction`) | `256 MiB` |
 | **Prometheus** | `prom/prometheus:v2.51.0` | `:9090` | `15d` / `2 GB` TSDB cap | `512 MiB` |
 | **Loki** | `grafana/loki:3.0.0` | `:3100` (HTTP), `:9096` (gRPC) | `14d` (`336h`) TSDB `v13` | `384 MiB` |
 | **Tempo** | `grafana/tempo:2.4.1` | `:3200` (HTTP), `:4320`/`:4321` (OTLP), `:9095` | `7d` (`168h`) local blocks | `384 MiB` |
@@ -30,7 +30,7 @@ Because all 7 containers share the host loopback namespace, Tempo's OTLP receive
 
 ## 2. Security Model: Loopback-Only + Reverse-Proxy `forward_auth` SSO
 
-1. **Zero Public Telemetry Ports**: Prometheus (`:9090`), Loki (`:3100`), Tempo (`:3200`), Alertmanager (`:9093`), OTel Collector (`:4317`/`:4318`/`:8889`), Node Exporter (`:9100`), reverse-proxy metrics (`:2019`), and Grafana (`:3000`) bind strictly to `127.0.0.1`. Host firewall rules only permit inbound `80`/`443` to the edge reverse proxy.
+1. **Zero Public Telemetry Ports**: Prometheus (`:9090`), Loki (`:3100`), Tempo (`:3200`), Alertmanager (`:9093`), OTel Collector (`:4317`/`:4318`/`:8889`/`:8890`), Node Exporter (`:9100`), reverse-proxy metrics (`:2019`), and Grafana (`:3000`) bind strictly to `127.0.0.1`. Host firewall rules only permit inbound `80`/`443` to the edge reverse proxy.
 2. **Zero Static Grafana Passwords**: Grafana runs with Auth-Proxy SSO enabled, strict loopback peer whitelisting, and all local login paths disabled:
    - `GF_AUTH_PROXY_ENABLED=true`
    - `GF_AUTH_PROXY_HEADER_NAME=X-WEBAUTH-USER`

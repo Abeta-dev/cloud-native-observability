@@ -67,6 +67,11 @@ tests:
         values: '100+100x10'
       - series: 'rum_api_requests_total{service_name="frontend-web", status_class="5xx"}'
         values: '10+10x10'
+      # Idle zero-traffic frontend must not produce divide-by-zero NaN or false-fire
+      - series: 'rum_api_requests_total{service_name="frontend-idle", status_class="2xx"}'
+        values: '0+0x10'
+      - series: 'rum_api_requests_total{service_name="frontend-idle", status_class="5xx"}'
+        values: '0+0x10'
     alert_rule_test:
       - eval_time: 1m
         alertname: FrontendAPIFiveXXSurge

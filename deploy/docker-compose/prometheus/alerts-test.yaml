@@ -30,7 +30,10 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#servicedown"
 
   # ---------------------------------------------------------------------------
-  # Test 2: HighErrorRate Alert (>1% 5xx over 5m)
+  # Test 2: HighErrorRate Alert (>1% 5xx over 5m, >=30 reqs/5m)
+  #         — Verifies {status!=""} prevents 2x denominator double-counting when
+  #           unlabeled http_requests_total is emitted alongside status-labeled series
+  #         — Verifies low-traffic (<30 reqs/5m) services do not false-fire
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -38,6 +41,19 @@ tests:
         values: '100+100x10'
       - series: 'http_requests_total{service="demo-app", instance="demo-app:8080", status="500"}'
         values: '10+10x10'
+      # Dual-series ginmw.MetricsEndpoint() regression: 98x200 + 2x500 + 100 unlabeled/min
+      # True error rate = 2/100 = 2.0% (>1%); without {status!=""} denominator would be 200 -> 1.0% (miss!)
+      - series: 'http_requests_total{service="gin-api", instance="gin-api:8080"}'
+        values: '0+100x10'
+      - series: 'http_requests_total{service="gin-api", instance="gin-api:8080", status="200"}'
+        values: '0+98x10'
+      - series: 'http_requests_total{service="gin-api", instance="gin-api:8080", status="500"}'
+        values: '0+2x10'
+      # Low-traffic floor: 2x200 + 2x500 per min => 20 reqs/5m (<30 floor), 50% ratio -> must NOT fire
+      - series: 'http_requests_total{service="quiet-api", instance="quiet-api:8080", status="200"}'
+        values: '0+2x10'
+      - series: 'http_requests_total{service="quiet-api", instance="quiet-api:8080", status="500"}'
+        values: '0+2x10'
     alert_rule_test:
       - eval_time: 1m
         alertname: HighErrorRate
@@ -47,15 +63,26 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              alert_group: slo_availability
               service: demo-app
               instance: demo-app:8080
             exp_annotations:
               summary: "High HTTP 5xx error rate detected"
               description: "HTTP 5xx error rate exceeds 1% (0.01) over the last 5 minutes on demo-app (demo-app:8080)."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#higherrorrate"
+          - exp_labels:
+              severity: critical
+              alert_group: slo_availability
+              service: gin-api
+              instance: gin-api:8080
+            exp_annotations:
+              summary: "High HTTP 5xx error rate detected"
+              description: "HTTP 5xx error rate exceeds 1% (0.01) over the last 5 minutes on gin-api (gin-api:8080)."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#higherrorrate"
 
   # ---------------------------------------------------------------------------
-  # Test 3: HighLatencyP99 Alert (>1.0s P99)
+  # Test 3: HighLatencyP99 Alert (>1.0s P99, >=30 reqs/5m)
+  #         — Verifies low-traffic slow services (<30 reqs/5m) do not false-fire
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -67,6 +94,15 @@ tests:
         values: '100+100x10'
       - series: 'http_request_duration_seconds_bucket{service="demo-app", le="+Inf"}'
         values: '100+100x10'
+      # Low-traffic slow service: 2 req/min (10 reqs/5m < 30 floor), P99 > 1.0s -> must NOT fire
+      - series: 'http_request_duration_seconds_bucket{service="quiet-slow-api", le="0.5"}'
+        values: '0+0x10'
+      - series: 'http_request_duration_seconds_bucket{service="quiet-slow-api", le="1.0"}'
+        values: '0+0x10'
+      - series: 'http_request_duration_seconds_bucket{service="quiet-slow-api", le="2.5"}'
+        values: '0+2x10'
+      - series: 'http_request_duration_seconds_bucket{service="quiet-slow-api", le="+Inf"}'
+        values: '0+2x10'
     alert_rule_test:
       - eval_time: 1m
         alertname: HighLatencyP99
@@ -83,7 +119,8 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#highlatencyp99"
 
   # ---------------------------------------------------------------------------
-  # Test 4: WorkerpoolQueueNearFull Alert (>85% capacity)
+  # Test 4: WorkerpoolQueueNearFull Alert (>85% capacity, capacity > 0 guard)
+  #         — Verifies capacity == 0 never triggers +Inf divide-by-zero false fire
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -91,6 +128,15 @@ tests:
         values: '11+0x10'
       - series: 'app_workerpool_queue_capacity{instance="demo-app:8080"}'
         values: '12+0x10'
+      # Zero-capacity edge case: 1 / 0 would be +Inf > 0.85 without > 0 guard -> must NOT fire
+      - series: 'app_workerpool_queue_depth{instance="zero-cap-app:8080"}'
+        values: '1+0x10'
+      - series: 'app_workerpool_queue_capacity{instance="zero-cap-app:8080"}'
+        values: '0+0x10'
+      - series: 'app_workerpool_queue_depth{instance="idle-zero-cap:8080"}'
+        values: '0+0x10'
+      - series: 'app_workerpool_queue_capacity{instance="idle-zero-cap:8080"}'
+        values: '0+0x10'
     alert_rule_test:
       - eval_time: 1m
         alertname: WorkerpoolQueueNearFull
@@ -157,6 +203,14 @@ tests:
         values: '200+200x10'
       - series: 'http_requests_total{service="healthy-service", instance="healthy-service:8080", status="504"}'
         values: '1+1x10'
+      # Dual-series ginmw.MetricsEndpoint() regression: 197x200 + 3x504 + 200 unlabeled/min
+      # True 504 rate = 3/200 = 1.5% (>1%); without {status!=""} it would be 0.75% (miss!)
+      - series: 'http_requests_total{service="gin-timeout-svc", instance="gin-timeout-svc:8080"}'
+        values: '0+200x10'
+      - series: 'http_requests_total{service="gin-timeout-svc", instance="gin-timeout-svc:8080", status="200"}'
+        values: '0+197x10'
+      - series: 'http_requests_total{service="gin-timeout-svc", instance="gin-timeout-svc:8080", status="504"}'
+        values: '0+3x10'
       # Low-volume service: 4 req/min (20 reqs/5m < 50 floor), 25% 504 rate -> must NOT false-page
       - series: 'http_requests_total{service="low-volume-service", instance="low-volume-service:8080", status="200"}'
         values: '3+3x10'
@@ -171,9 +225,19 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              alert_group: slo_availability
               service: order-service
               instance: order-service:8080
             exp_annotations:
               summary: "HTTP 504 request timeout spike on order-service"
               description: "HTTP 504 request timeout rate exceeds 1% (0.01) with at least 50 requests over the last 5 minutes on order-service (order-service:8080)."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#httprequesttimeoutspike"
+          - exp_labels:
+              severity: critical
+              alert_group: slo_availability
+              service: gin-timeout-svc
+              instance: gin-timeout-svc:8080
+            exp_annotations:
+              summary: "HTTP 504 request timeout spike on gin-timeout-svc"
+              description: "HTTP 504 request timeout rate exceeds 1% (0.01) with at least 50 requests over the last 5 minutes on gin-timeout-svc (gin-timeout-svc:8080)."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#httprequesttimeoutspike"

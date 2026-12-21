@@ -10,7 +10,7 @@ This deterministic cross-artifact index maps the Go symbols in `deploy/docker-co
 
 ```mermaid
 flowchart LR
-    Demo["deploy/docker-compose/demo-app/main.go\n(Pure stdlib Go 1.26.0)"] --> OTel["OTel Collector\n(spanmetrics :8889 +\nLoki TSDB v13)"]
+    Demo["deploy/docker-compose/demo-app/main.go\n(Pure stdlib Go 1.26.0)"] --> OTel["OTel Collector\n(spanmetrics :8889 +\nOTLP app metrics :8890 +\nLoki TSDB v13)"]
     Demo --> Metrics["Exported Metrics\n(http_requests_total, app_*)"]
     SLI["deploy/slo/canonical_sli.promql"] --> CompAlerts["deploy/docker-compose/prometheus/alerts.yml"]
     SLI --> K8sAlerts["deploy/kubernetes/alerts/slo-alerts.yaml"]
@@ -28,22 +28,25 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 
 | Symbol | Kind | Coordinate | Role |
 | :--- | :--- | :--- | :--- |
-| `Metrics` | struct | `deploy/docker-compose/demo-app/main.go:28` | Atomic counters & histogram buckets exposed at `/metrics` |
-| `CircuitBreaker` | struct | `deploy/docker-compose/demo-app/main.go:45` | 3-state circuit breaker emitting `app_circuit_breaker_*` metrics |
-| `(*CircuitBreaker).RecordFailure` | method | `deploy/docker-compose/demo-app/main.go:81` | Failure tracking & Closed -> Open trip transition |
-| `(*CircuitBreaker).RecordSuccess` | method | `deploy/docker-compose/demo-app/main.go:115` | Success tracking & HalfOpen -> Closed recovery |
-| `(*CircuitBreaker).AllowRequest` | method | `deploy/docker-compose/demo-app/main.go:138` | Request admission gate & state gauge reporting |
-| `(*CircuitBreaker).CheckWatchdog` | method | `deploy/docker-compose/demo-app/main.go:161` | Open -> HalfOpen cooldown transition check |
-| `(*CircuitBreaker).StartWatchdog` | method | `deploy/docker-compose/demo-app/main.go:178` | Background state watchdog ticker |
-| `sendOTLPLog` | func | `deploy/docker-compose/demo-app/main.go:278` | OTLP HTTP log export with `trace_id`/`span_id` correlation |
-| `sendOTLPSpan` | func | `deploy/docker-compose/demo-app/main.go:361` | OTLP HTTP trace span export to collector `:4318` |
-| `withInstrumentation` | func | `deploy/docker-compose/demo-app/main.go:422` | HTTP RED middleware (trace, logs, duration buckets) |
-| `handleItems` | func | `deploy/docker-compose/demo-app/main.go:476` | Cache hit/miss endpoint (`app_cache_*`) |
-| `handleTasks` | func | `deploy/docker-compose/demo-app/main.go:491` | Bounded workerpool endpoint (`app_workerpool_*`) |
-| `handleQuotes` | func | `deploy/docker-compose/demo-app/main.go:534` | Circuit-breaker protected endpoint |
-| `handleError` | func | `deploy/docker-compose/demo-app/main.go:572` | Controlled 5xx fault injection for SLO burn testing |
-| `handleMetrics` | func | `deploy/docker-compose/demo-app/main.go:594` | Prometheus text-format `/metrics` exposition |
-| `newHandler` | func | `deploy/docker-compose/demo-app/main.go:663` | HTTP router assembly |
+| `Metrics` | struct | `deploy/docker-compose/demo-app/main.go:30` | Atomic counters & synchronized per-bucket histogram counters exposed at `/metrics` |
+| `CircuitBreaker` | struct | `deploy/docker-compose/demo-app/main.go:50` | 3-state circuit breaker emitting `app_circuit_breaker_*` metrics |
+| `(*CircuitBreaker).RecordFailure` | method | `deploy/docker-compose/demo-app/main.go:87` | Failure tracking & Closed -> Open trip transition |
+| `(*CircuitBreaker).RecordSuccess` | method | `deploy/docker-compose/demo-app/main.go:116` | Success tracking & HalfOpen -> Closed recovery |
+| `(*CircuitBreaker).AllowRequest` | method | `deploy/docker-compose/demo-app/main.go:137` | Request admission gate & state gauge reporting |
+| `(*CircuitBreaker).CheckWatchdog` | method | `deploy/docker-compose/demo-app/main.go:157` | Open -> HalfOpen cooldown transition check |
+| `(*CircuitBreaker).StartWatchdog` | method | `deploy/docker-compose/demo-app/main.go:171` | Background state watchdog ticker |
+| `sendOTLPLog` | func | `deploy/docker-compose/demo-app/main.go:329` | OTLP HTTP log export with `trace_id`/`span_id` correlation |
+| `sendOTLPSpan` | func | `deploy/docker-compose/demo-app/main.go:378` | OTLP HTTP trace span export to collector `:4318` |
+| `recordDuration` | func | `deploy/docker-compose/demo-app/main.go:433` | Clamped, write-locked per-bucket duration recording + observation count |
+| `withInstrumentation` | func | `deploy/docker-compose/demo-app/main.go:449` | HTTP RED middleware (trace, logs, duration buckets) |
+| `handleItems` | func | `deploy/docker-compose/demo-app/main.go:500` | Cache hit/miss endpoint (`app_cache_*`) |
+| `tryEnqueueTask` | func | `deploy/docker-compose/demo-app/main.go:515` | Mutex-guarded bounded workerpool admission (`<= maxWorkerQueueCapacity`) |
+| `completeTask` | func | `deploy/docker-compose/demo-app/main.go:528` | Mutex-guarded workerpool completion without negative queue underflow |
+| `handleTasks` | func | `deploy/docker-compose/demo-app/main.go:537` | Bounded workerpool endpoint (`app_workerpool_*`) |
+| `handleQuotes` | func | `deploy/docker-compose/demo-app/main.go:566` | Circuit-breaker protected endpoint |
+| `handleError` | func | `deploy/docker-compose/demo-app/main.go:602` | Controlled 5xx fault injection for SLO burn testing |
+| `handleMetrics` | func | `deploy/docker-compose/demo-app/main.go:621` | Atomic Prometheus text-format `/metrics` exposition |
+| `newHandler` | func | `deploy/docker-compose/demo-app/main.go:693` | HTTP router assembly |
 
 ---
 
@@ -74,7 +77,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | `platform-overview.json` | `up`, `prometheus_tsdb_head_series`, `loki_ingester_memory_chunks`, `tempo_ingester_blocks_active`, `otelcol_process_memory_rss` |
 | `frontend-rum-errors.json` | `rum_frontend_errors_total`, `rum_ui_freeze_duration_ms_bucket`, `rum_api_requests_total`, `rum_events_ingested_total` |
 | `outbox-cdc-health.json` | `outbox_pending_events`, `outbox_events_processed_total`, `outbox_dead_letter_total`, `cdc_replication_lag_seconds` |
-| `go-runtime-workers-cache.json` | `go_memstats_alloc_bytes`, `go_memstats_heap_inuse_bytes`, `go_memstats_sys_bytes`, `go_gc_duration_seconds`, `go_gc_duration_seconds_sum`, `go_gc_duration_seconds_count`, `go_goroutines`, `app_worker_queue_depth`, `app_cache_hits_total`, `app_cache_requests_total`, `app_circuit_breaker_state` |
+| `go-runtime-workers-cache.json` | `go_memstats_alloc_bytes`, `go_memstats_heap_inuse_bytes`, `go_memstats_sys_bytes`, `go_gc_duration_seconds`, `go_gc_duration_seconds_sum`, `go_gc_duration_seconds_count`, `go_goroutines`, `app_workerpool_queue_depth`, `app_cache_hits_total`, `app_cache_misses_total`, `app_circuit_breaker_state` |
 | `database-pool-storage.json` | `db_pool_checked_out`, `db_pool_max_open`, `db_query_duration_seconds_bucket`, `db_storage_used_bytes`, `db_storage_quota_bytes`, `object_storage_ops_total`, `object_storage_op_duration_seconds_bucket` |
 | `vps-host-edge-proxy.json` | `node_cpu_seconds_total`, `node_memory_MemAvailable_bytes`, `node_memory_MemTotal_bytes`, `node_memory_Cached_bytes`, `node_memory_Buffers_bytes`, `node_filesystem_avail_bytes`, `node_filesystem_size_bytes`, `node_filefd_allocated`, `node_netstat_Tcp_CurrEstab`, `caddy_http_requests_total`, `caddy_http_request_duration_seconds_bucket`, `caddy_http_request_duration_seconds_count`, `caddy_reverse_proxy_upstreams_healthy` |
 
