@@ -21,7 +21,7 @@ x-logging: &default-logging
 
 services:
   # 1. OpenTelemetry Collector - Loopback OTLP Gateway (256 MiB cap)
-  # Listens strictly on 127.0.0.1:{4317,4318,8888,8889,13133}.
+  # Listens strictly on 127.0.0.1:{4317,4318,8888,8889,8890,13133}.
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.98.0
     container_name: cno-single-node-otel-collector

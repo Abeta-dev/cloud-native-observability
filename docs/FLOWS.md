@@ -16,7 +16,9 @@ flowchart LR
     Redact --> Batch["3. batch processor"]
     Batch -->|Traces| Tempo["Grafana Tempo\n(Distributed Traces)"]
     Batch -->|spanmetrics connector| SpanM["Collector :8889\ntraces_spanmetrics_calls_total\ntraces_spanmetrics_duration_milliseconds_bucket"]
+    Batch -->|metrics/app pipeline| AppM["Collector :8890\nUnprefixed OTLP App Metrics"]
     SpanM -->|Scrape| Prom
+    AppM -->|Scrape| Prom
     Batch -->|Logs + trace_id/span_id\nas structured metadata| Loki["Grafana Loki\n(TSDB v13)"]
     Prom --> Graf["Grafana 10.4+\n(Unified Exemplars + Trace-to-Logs)"]
     Tempo --> Graf
@@ -27,7 +29,7 @@ flowchart LR
 - **`memory_limiter` is always the first processor** in every OTel Collector pipeline (`traces`, `metrics`, `logs`) to prevent OOM cascades under traffic bursts.
 - **Edge PII & credential redaction (`transform/pii_redaction`)** scrubs sensitive span, span-event, and log attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential patterns in attribute values and log bodies before export to Tempo or Loki.
 - **Loki TSDB `v13` cardinality guardrail**: High-cardinality IDs (`trace_id`, `span_id`, `request_id`) flow into Loki **structured metadata**, never into indexed stream labels.
-- **Spanmetrics contract**: RED latency and call metrics from traces are exported on `:8889` as `traces_spanmetrics_calls_total` and `traces_spanmetrics_duration_milliseconds_bucket`.
+- **Spanmetrics & OTLP app metrics separation**: Trace-derived RED metrics flow through `metrics/spanmetrics` -> `prometheus/spanmetrics` on `:8889` (`namespace: traces_spanmetrics`), while application-pushed OTLP metrics flow through `metrics/app` -> `prometheus/app` on `:8890` with **no namespace prefix** so canonical metric names are never mangled.
 
 ---
 

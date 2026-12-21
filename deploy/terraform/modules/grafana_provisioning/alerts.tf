@@ -34,7 +34,7 @@ resource "grafana_rule_group" "golden_signal_rules" {
       }
       datasource_uid = grafana_data_source.prometheus.uid
       model = jsonencode({
-        expr          = "(sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))) * 100"
+        expr          = "((sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (service) or (0 * sum(rate(http_requests_total{status!=\"\"}[5m])) by (service))) / (sum(rate(http_requests_total{status!=\"\"}[5m])) by (service) > 0)) * 100"
         instant       = true
         intervalMs    = 1000
         maxDataPoints = 43200

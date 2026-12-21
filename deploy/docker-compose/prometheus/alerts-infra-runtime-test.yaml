@@ -29,12 +29,30 @@ tests:
       # Non-firing zero-error service (no 5xx series present -> error_ratio_5m records 0)
       - series: 'http_requests_total{service="zero-err-svc", status="200"}'
         values: '0+20x15'
+      # Dual-series ginmw.MetricsEndpoint() regression: 92x200 + 8x500 + 100 unlabeled/min
+      # True error ratio = 8/100 = 0.08 (>0.05) and 5m volume = 500; without {status!=""} ratio would be 0.04 (miss!)
+      - series: 'http_requests_total{service="gin-dual-svc"}'
+        values: '0+100x15'
+      - series: 'http_requests_total{service="gin-dual-svc", status="200"}'
+        values: '0+92x15'
+      - series: 'http_requests_total{service="gin-dual-svc", status="500"}'
+        values: '0+8x15'
     promql_expr_test:
       - expr: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
         eval_time: 8m
         exp_samples:
           - labels: 'job:http_requests:error_ratio_5m{service="zero-err-svc"}'
             value: 0
+      - expr: 'job:http_requests:error_ratio_5m{service="gin-dual-svc"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'job:http_requests:error_ratio_5m{service="gin-dual-svc"}'
+            value: 0.08
+      - expr: 'job:http_requests:volume_5m{service="gin-dual-svc"}'
+        eval_time: 8m
+        exp_samples:
+          - labels: 'job:http_requests:volume_5m{service="gin-dual-svc"}'
+            value: 500
     alert_rule_test:
       - eval_time: 1m
         alertname: LowTrafficHighErrorBurst
@@ -45,10 +63,20 @@ tests:
           - exp_labels:
               severity: warning
               tier: slo
+              alert_group: slo_availability
               service: api-gateway
             exp_annotations:
               summary: "Volume-gated HTTP 5xx error burst on api-gateway"
               description: "Service api-gateway exceeded 5% HTTP 5xx error ratio with at least 30 requests and 3 errors over 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#lowtraffichigherrorburst"
+          - exp_labels:
+              severity: warning
+              tier: slo
+              alert_group: slo_availability
+              service: gin-dual-svc
+            exp_annotations:
+              summary: "Volume-gated HTTP 5xx error burst on gin-dual-svc"
+              description: "Service gin-dual-svc exceeded 5% HTTP 5xx error ratio with at least 30 requests and 3 errors over 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#lowtraffichigherrorburst"
 
   # ---------------------------------------------------------------------------
@@ -137,6 +165,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              alert_group: host_disk_usage
               instance: vps-disk-warn:9100
               mountpoint: "/"
               fstype: ext4
@@ -146,6 +175,7 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#hostdiskusagewarning"
           - exp_labels:
               severity: warning
+              alert_group: host_disk_usage
               instance: vps-disk-crit:9100
               mountpoint: "/"
               fstype: ext4
@@ -161,6 +191,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              alert_group: host_disk_usage
               instance: vps-disk-crit:9100
               mountpoint: "/"
               fstype: ext4
@@ -194,6 +225,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              alert_group: host_disk_usage
               instance: vps-fill:9100
               mountpoint: "/"
               fstype: ext4
@@ -288,6 +320,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: critical
+              alert_group: db_storage_quota
               service: db-crit
             exp_annotations:
               summary: "Database storage usage > 90% of quota on db-crit"
@@ -301,6 +334,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
+              alert_group: db_storage_quota
               service: db-warn
             exp_annotations:
               summary: "Database storage usage > 80% of quota on db-warn"
@@ -308,6 +342,7 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#dbstoragequotawarning"
           - exp_labels:
               severity: warning
+              alert_group: db_storage_quota
               service: db-crit
             exp_annotations:
               summary: "Database storage usage > 80% of quota on db-crit"

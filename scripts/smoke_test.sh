@@ -159,8 +159,8 @@ except Exception as e:
 # 1. Assert up{job="demo-app"} == 1
 query_prometheus_assert 'up{job="demo-app"} == 1' 'demo-app target is UP (up{job="demo-app"} == 1)'
 
-# 2. Assert rate(http_requests_total[1m]) > 0
-query_prometheus_assert 'sum(rate(http_requests_total{job="demo-app"}[1m])) > 0' 'Total HTTP request rate > 0 (rate(http_requests_total[1m]) > 0)'
+# 2. Assert rate(http_requests_total{status!=""}[1m]) > 0
+query_prometheus_assert 'sum(rate(http_requests_total{job="demo-app",status!=""}[1m])) > 0' 'Total HTTP request rate > 0 (rate(http_requests_total{status!=""}[1m]) > 0)'
 
 # 3. Assert Non-zero 5xx error rate: rate(http_requests_total{status=~"5.."}[1m]) > 0
 query_prometheus_assert 'sum(rate(http_requests_total{status=~"5.."}[1m])) > 0' 'HTTP 5xx error rate > 0 (rate(http_requests_total{status=~"5.."}[1m]) > 0)'

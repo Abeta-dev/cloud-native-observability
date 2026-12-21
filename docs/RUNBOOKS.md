@@ -131,7 +131,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="higherrorrate"></a>
 ### `HighErrorRate`
 - **Severity**: `critical` (Immediate Page)
-- **Condition**: HTTP 5xx error rate exceeds 1% (`> 0.01`) over a 5-minute rolling window (`rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.01`).
+- **Condition**: HTTP 5xx error rate exceeds 1% (`> 0.01`) with at least `30` requests over a 5-minute rolling window (`(sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0)) > 0.01 and sum(increase(http_requests_total{status!=""}[5m])) by (service, instance) >= 30`). Denominator filters `{status!=""}` to prevent 2x double-counting of unlabeled summary counters.
 - **Target SLA Impact**: User request failure, degraded availability SLO.
 - **Triage Steps**:
   1. Open [Microservice APM](http://localhost:3000/d/microservice-apm) in Grafana.
@@ -146,7 +146,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 
 ### `HighLatencyP99`
 - **Severity**: `warning` (Slack Alert / Investigation)
-- **Condition**: P99 response duration exceeds 1.0 second over 5 minutes (`histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0`).
+- **Condition**: P99 response duration exceeds 1.0 second over 5 minutes with at least `30` requests (`histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1.0 and sum(increase(http_request_duration_seconds_bucket{le="+Inf"}[5m])) by (service) >= 30`).
 - **Target SLA Impact**: Slow user experience, potential client-side timeout cascades.
 - **Triage Steps**:
   1. Inspect Tempo distributed traces for trace spans exceeding 1000ms.
@@ -160,7 +160,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 
 ### `WorkerpoolQueueNearFull`
 - **Severity**: `warning` (Slack Alert)
-- **Condition**: Asynchronous worker pool queue depth exceeds 85% of capacity (`app_workerpool_queue_depth / app_workerpool_queue_capacity > 0.85`).
+- **Condition**: Asynchronous worker pool queue depth exceeds 85% of non-zero capacity (`app_workerpool_queue_depth / (app_workerpool_queue_capacity > 0) > 0.85`).
 - **Target SLA Impact**: Asynchronous task processing lag and risk of task drops.
 - **Triage Steps**:
   1. Check worker pool task velocities (submitted vs completed) on [Microservice APM](http://localhost:3000/d/microservice-apm).
@@ -210,7 +210,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="httprequesttimeoutspike"></a>
 ### `HTTPRequestTimeoutSpike`
 - **Severity**: `critical` (Immediate Page)
-- **Condition**: Inbound HTTP `504 Gateway Timeout` rate exceeds `1%` (`> 0.01`) with at least `50` inbound requests over 5 minutes for more than 2 minutes (`(sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total[5m])) by (service, instance) > 0)) > 0.01 and sum(increase(http_requests_total[5m])) by (service, instance) >= 50`).
+- **Condition**: Inbound HTTP `504 Gateway Timeout` rate exceeds `1%` (`> 0.01`) with at least `50` inbound requests over 5 minutes for more than 2 minutes (`(sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0)) > 0.01 and sum(increase(http_requests_total{status!=""}[5m])) by (service, instance) >= 50`).
 - **Target SLA Impact**: Direct availability error budget burn; clients experiencing timed-out requests when handlers breach `ginmw.Timeout` context deadlines or upstream ingress proxies time out.
 - **Triage Steps**:
   1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Microservice APM](http://localhost:3000/d/microservice-apm) to correlate P99 latency spikes with HTTP 504 counts.
@@ -457,11 +457,11 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="highauthdeniedburst"></a>
 ### `HighAuthDeniedBurst`
 - **Severity**: `warning` (Slack / Security On-Call Investigation)
-- **Condition**: Volume-gated HTTP `401`/`403` responses exceed `50` in 5 minutes (`sum by (job) (rate(http_requests_total{status=~"401|403"}[5m])) * 300 > 50`) AND the denied-request ratio exceeds `20%` (`> 0.20`) for more than 5 minutes.
+- **Condition**: Volume-gated HTTP `401`/`403` responses exceed `50` in 5 minutes (`sum by (service) (rate(http_requests_total{status=~"401|403"}[5m])) * 300 > 50`) AND the denied-request ratio exceeds `20%` (`> 0.20`, filtering denominator `{status!=""}` to avoid 2x double-counting) for more than 5 minutes.
 - **Target SLA / Security Impact**: Potential credential stuffing, brute-force RBAC probing, expired JWKS/JWT signing key rotation drift, or misconfigured authorization middleware rejecting legitimate client traffic.
 - **Triage Steps**:
-  1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Logs Explorer](http://localhost:3000/d/logs-explorer) filtered to the alerting `job`.
-  2. Query Loki for denied requests (`{service="$job"} |~ "status=(401|403)"`) to distinguish concentrated client IP / user-agent probing from broad multi-client token verification failures.
+  1. Open [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) and [Logs Explorer](http://localhost:3000/d/logs-explorer) filtered to the alerting `service`.
+  2. Query Loki for denied requests (`{service="$service"} |~ "status=(401|403)"`) to distinguish concentrated client IP / user-agent probing from broad multi-client token verification failures.
   3. Inspect JWKS cache refresh logs, OIDC issuer health, and recent auth/RBAC policy deployments.
 - **Mitigation**:
   - If caused by external credential stuffing or endpoint probing: tighten edge WAF / reverse-proxy rate limiting and block offending IP ranges.
@@ -472,10 +472,10 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="anomalousbulkexportburst"></a>
 ### `AnomalousBulkExportBurst`
 - **Severity**: `warning` (Slack / Security Audit Investigation)
-- **Condition**: Bulk audit export volume exceeds `25` requests within 15 minutes (`sum by (job) (increase(audit_export_requests_total[15m])) > 25`) for more than 5 minutes.
+- **Condition**: Bulk audit export volume exceeds `25` requests within 15 minutes (`sum by (service) (increase(audit_export_requests_total[15m])) > 25`) for more than 5 minutes.
 - **Target SLA / Security Impact**: Potential unauthorized mass data exfiltration via CSV, PDF, or bulk export endpoints, or a runaway client retry loop hammering export handlers.
 - **Triage Steps**:
-  1. Query Loki audit logs for the alerting `job` (`{service="$job"} |~ "audit_export|export"`) to identify the triggering actor/principal, target dataset, and export format.
+  1. Query Loki audit logs for the alerting `service` (`{service="$service"} |~ "audit_export|export"`) to identify the triggering actor/principal, target dataset, and export format.
   2. Correlate export timestamps in Tempo to check whether requests originate from a scheduled batch job or anomalous user sessions.
   3. Confirm whether export rate limits and row/size caps are active on the service.
 - **Mitigation**:
@@ -487,10 +487,10 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="featureflagkillswitchactive"></a>
 ### `FeatureFlagKillSwitchActive`
 - **Severity**: `warning` (Slack Alert / Release Verification)
-- **Condition**: A critical feature flag (`feature_flag_critical == 1`) has remained globally disabled (`feature_flag_enabled == 0`) for more than 15 minutes (`max by (job, flag_key) (feature_flag_enabled == 0 and on(job, flag_key) feature_flag_critical == 1)`).
+- **Condition**: A critical feature flag (`feature_flag_critical == 1`) has remained globally disabled (`feature_flag_enabled == 0`) for more than 15 minutes (`max by (service, flag_key) (feature_flag_enabled == 0 and on(service, flag_key) feature_flag_critical == 1)`).
 - **Target SLA / Security Impact**: Extended degradation of a critical user or platform capability after an emergency kill-switch activation or forgotten maintenance toggle.
 - **Triage Steps**:
-  1. Identify the disabled `flag_key` and `job` from alert labels and check the active incident channel or feature-flag audit trail for who toggled it and why.
+  1. Identify the disabled `flag_key` and `service` from alert labels and check the active incident channel or feature-flag audit trail for who toggled it and why.
   2. Verify whether the underlying fault that prompted the kill-switch has been resolved and confirm downstream dependency health on [Platform Overview](http://localhost:3000/d/platform-overview).
 - **Mitigation**:
   - If the kill-switch was triggered intentionally during an ongoing incident: document the active mitigation in the incident timeline and silence the alert for the bounded maintenance window.
@@ -501,10 +501,10 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="longrunningimpersonationsession"></a>
 ### `LongRunningImpersonationSession`
 - **Severity**: `critical` (Immediate Security Page)
-- **Condition**: Maximum active privileged support impersonation session age exceeds `3600` seconds (`1` hour) for more than 5 minutes (`max by (job, session_id) (impersonation_session_age_seconds) > 3600`).
+- **Condition**: Maximum active privileged support impersonation session age exceeds `3600` seconds (`1` hour) for more than 5 minutes (`max by (service) (impersonation_session_age_seconds) > 3600`). Aggregated strictly by `service` — never attach unbounded `session_id` labels to Prometheus gauges.
 - **Target SLA / Security Impact**: Security and compliance violation; privileged impersonation tokens must be short-lived and time-bounded to limit blast radius and maintain least-privilege audit controls.
 - **Triage Steps**:
-  1. Query Loki audit logs for `{service="$job"} |~ "impersonation"` to identify the operator ID, target account/tenant, session start time, and ticket justification.
+  1. Query Loki audit logs for `{service="$service"} |~ "impersonation"` to identify the exact `session_id`, operator ID, target account/tenant, session start time, and ticket justification.
   2. Check whether the session expiry sweeper or token TTL enforcement job is failing or stalled.
 - **Mitigation**:
   - Force-revoke the overdue impersonation session immediately through the admin session revocation endpoint or token store.
@@ -514,8 +514,8 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 
 <a id="serverlessdbpoolsaturationhigh"></a>
 ### `ServerlessDBPoolSaturationHigh`
-- **Severity**: `warning` (Slack Alert / Capacity Investigation)
-- **Condition**: Low-`MaxConns` (`pgxpool_max_conns <= 10`) serverless or PgBouncer transaction-mode pool utilization exceeds `85%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.85 and pgxpool_max_conns <= 10`) for more than 5 minutes.
+- **Severity**: `warning` (Slack Alert / Capacity Investigation; inhibited by `ServerlessDBPoolWaitLatencyHigh` via `alert_group: serverless_db_pool`)
+- **Condition**: Low-`MaxConns` (`1 < max_conns <= 10`) serverless or PgBouncer transaction-mode pool utilization exceeds `85%` (`(pgxpool_acquired_conns / (pgxpool_max_conns > 1)) > 0.85 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10`, with canonical `db_pool_checked_out` / `db_pool_max_open` fallback for parity with `database-pool-storage.json`) for more than 5 minutes. Explicitly guards `> 0` (preventing zero-capacity false fires) and `> 1` (preventing 1-connection pool false saturation).
 - **Target SLA Impact**: Low-concurrency connection pools saturate quickly under modest request bursts; leaving less than 15% headroom risks immediate request queuing and HTTP 503/504 timeouts.
 - **Triage Steps**:
   1. Open [Database Pool, Storage Capacity & Object Storage](http://localhost:3000/d/database-pool-storage) and inspect Tempo traces for slow SQL spans or transactions held open across external I/O calls.
@@ -528,8 +528,8 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 
 <a id="serverlessdbpoolwaitlatencyhigh"></a>
 ### `ServerlessDBPoolWaitLatencyHigh`
-- **Severity**: `critical` (Immediate Page)
-- **Condition**: Empty connection-pool acquire wait rate exceeds `1/sec` (`rate(pgxpool_empty_acquire_count_total[5m]) > 1`) while low-`MaxConns` (`pgxpool_max_conns <= 10`) serverless pool utilization exceeds `80%` (`(pgxpool_acquired_conns / clamp_min(pgxpool_max_conns, 1)) > 0.80 and pgxpool_max_conns <= 10`) for more than 5 minutes.
+- **Severity**: `critical` (Immediate Page; inhibits `ServerlessDBPoolSaturationHigh` via `alert_group: serverless_db_pool`)
+- **Condition**: Empty connection-pool acquire wait rate exceeds `1/sec` (`rate(pgxpool_empty_acquire_count_total[5m]) > 1`) while low-`MaxConns` (`0 < max_conns <= 10`) serverless pool utilization exceeds `80%` (`(pgxpool_acquired_conns / (pgxpool_max_conns > 0)) > 0.80 and pgxpool_max_conns > 0 and pgxpool_max_conns <= 10`, with canonical `db_pool_checked_out` / `db_pool_max_open` fallback) for more than 5 minutes.
 - **Target SLA Impact**: Active connection-starvation queuing on serverless/transaction-mode database pools, directly driving tail-latency spikes (`HighLatencyP99`) and request timeouts (`HTTPRequestTimeoutSpike`).
 - **Triage Steps**:
   1. Inspect Tempo traces for requests spending significant duration waiting to acquire a `pgxpool` connection before SQL execution begins.

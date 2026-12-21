@@ -18,7 +18,7 @@ Key configuration paths:
 All layers of the repository compute the HTTP 5xx error ratio using the canonical formula in `deploy/slo/canonical_sli.promql`:
 
 ```promql
-(sum(rate(http_requests_total{status=~"5.."}[{{WINDOW}}])) or vector(0)) / (sum(rate(http_requests_total[{{WINDOW}}])) > 0) or vector(0)
+(sum(rate(http_requests_total{status=~"5.."}[{{WINDOW}}])) or vector(0)) / (sum(rate(http_requests_total{status!=""}[{{WINDOW}}])) > 0) or vector(0)
 ```
 
 Pre-computed recording rules in `deploy/kubernetes/alerts/slo-alerts.yaml` evaluate this ratio across all required SRE windows:

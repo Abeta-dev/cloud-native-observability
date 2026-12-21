@@ -95,6 +95,8 @@ config:
         explicit:
           buckets: [2ms, 4ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
       dimensions:
+        - name: http.response.status_code
+        - name: http.request.method
         - name: http.status_code
         - name: http.method
         - name: http.route
@@ -105,6 +107,7 @@ config:
     servicegraph:
       latency_histogram_buckets: [2ms, 4ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
       dimensions:
+        - http.request.method
         - http.method
       store:
         ttl: 2s
@@ -119,9 +122,11 @@ config:
       endpoint: http://loki-gateway.logging.svc.cluster.local/otlp
       tls:
         insecure: true
-    prometheus:
+    prometheus/spanmetrics:
       endpoint: 0.0.0.0:8889
       namespace: traces_spanmetrics
+    prometheus/app:
+      endpoint: 0.0.0.0:8890
 
   service:
     pipelines:
@@ -129,10 +134,14 @@ config:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
         exporters: [otlp/tempo, spanmetrics, servicegraph]
-      metrics:
+      metrics/spanmetrics:
         receivers: [spanmetrics, servicegraph]
         processors: [memory_limiter, batch]
-        exporters: [prometheus]
+        exporters: [prometheus/spanmetrics]
+      metrics/app:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, batch]
+        exporters: [prometheus/app]
       logs:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
@@ -143,4 +152,9 @@ ports:
     enabled: true
     containerPort: 8889
     servicePort: 8889
+    protocol: TCP
+  prometheus-app:
+    enabled: true
+    containerPort: 8890
+    servicePort: 8890
     protocol: TCP

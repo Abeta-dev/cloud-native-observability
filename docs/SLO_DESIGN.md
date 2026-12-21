@@ -53,7 +53,7 @@ To avoid false alarms from short temporary bursts, two sliding windows must simu
 ```promql
 # Precomputed Recording Rule:
 # record: job:http_requests:error_rate_1h
-# expr: sum(rate(http_requests_total{status=~"5.."}[1h])) by (service, namespace) / sum(rate(http_requests_total[1h])) by (service, namespace)
+# expr: (sum(rate(http_requests_total{status=~"5.."}[1h])) by (service, namespace) or (0 * sum(rate(http_requests_total{status!=""}[1h])) by (service, namespace))) / (sum(rate(http_requests_total{status!=""}[1h])) by (service, namespace) > 0)
 
 # Window 1: 14.4x burn rate over 1h AND 5m
 (
@@ -95,9 +95,9 @@ Therefore, the Availability SLI strictly restricts the numerator to **HTTP 5xx s
 
 | Layer | Configuration Path | Rule / Panel Name | Metric Expression | Window |
 |---|---|---|---|:---:|
-| **Layer 1: Local Sandbox** | `deploy/docker-compose/prometheus/alerts.yml` | `HighErrorRate` | `sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, instance) / sum(rate(http_requests_total[5m])) by (service, instance) > 0.01` | 5m |
-| **Layer 2: Production GitOps** | `deploy/kubernetes/alerts/slo-alerts.yaml` | `slo.availability.recording` & `burnrate` | `sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, namespace) / sum(rate(http_requests_total[5m])) by (service, namespace)` | 5m / 30m / 1h / 6h / 3d |
-| **Layer 3: Observability as Code** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | `HighErrorRateP1` & Dashboard | `(sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))) * 100` | 5m |
+| **Layer 1: Local Sandbox** | `deploy/docker-compose/prometheus/alerts.yml` | `HighErrorRate` | `(sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0)) > 0.01 and sum(increase(http_requests_total{status!=""}[5m])) by (service, instance) >= 30` | 5m |
+| **Layer 2: Production GitOps** | `deploy/kubernetes/alerts/slo-alerts.yaml` | `slo.availability.recording` & `burnrate` | `(sum(rate(http_requests_total{status=~"5.."}[5m])) by (service, namespace) or (0 * sum(rate(http_requests_total{status!=""}[5m])) by (service, namespace))) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, namespace) > 0)` | 5m / 30m / 1h / 6h / 3d |
+| **Layer 3: Observability as Code** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | `HighErrorRateP1` & Dashboard | `((sum(rate(http_requests_total{status=~"5.."}[5m])) by (service) or (0 * sum(rate(http_requests_total{status!=""}[5m])) by (service))) / (sum(rate(http_requests_total{status!=""}[5m])) by (service) > 0)) * 100` | 5m |
 
 ---
 
@@ -109,18 +109,18 @@ Pure error-ratio alerting (`5xx / total > threshold`) works reliably on high-RPS
 
 To eliminate low-traffic false positives without sacrificing detection speed during real incidents, combine the error-ratio threshold with **two explicit sample floors**:
 
-1. **Minimum Request Volume Floor**: Confirm sufficient traffic in the evaluation window (for example `sum by (service) (increase(http_requests_total[5m])) >= 30`).
+1. **Minimum Request Volume Floor**: Confirm sufficient traffic in the evaluation window (for example `sum by (service) (increase(http_requests_total{status!=""}[5m])) >= 30`).
 2. **Minimum Error Count Floor**: Confirm the failure is repeatable rather than a single isolated fault (for example `sum by (service) (increase(http_requests_total{status=~"5.."}[5m])) >= 3`).
 
 ### PromQL Implementation (`deploy/docker-compose/prometheus/alerts-infra-runtime.yml`)
 
 ```promql
 # Precomputed 5m recording rules (group: slo.low_traffic_guard)
-# - job:http_requests:volume_5m      = sum by (service) (increase(http_requests_total[5m]))
+# - job:http_requests:volume_5m      = sum by (service) (increase(http_requests_total{status!=""}[5m]))
 # - job:http_requests:errors_5m      = sum by (service) (increase(http_requests_total{status=~"5.."}[5m]))
 # - job:http_requests:error_ratio_5m = (sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
-#                                       or (0 * sum by (service) (rate(http_requests_total[5m]))))
-#                                      / (sum by (service) (rate(http_requests_total[5m])) > 0)
+#                                       or (0 * sum by (service) (rate(http_requests_total{status!=""}[5m]))))
+#                                      / (sum by (service) (rate(http_requests_total{status!=""}[5m])) > 0)
 
 # Volume-gated alert (LowTrafficHighErrorBurst)
 (job:http_requests:error_ratio_5m > 0.05)

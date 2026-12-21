@@ -29,8 +29,9 @@ type Metrics struct {
 	http2xx         atomic.Uint64
 	http4xx         atomic.Uint64
 	http5xx         atomic.Uint64
-	durationBuckets [11]atomic.Uint64 // 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10
-	durationSum     atomic.Uint64     // in microseconds
+	durationBuckets [11]atomic.Uint64 // per-bucket counts: 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10
+	durationCount   atomic.Uint64
+	durationSum     atomic.Uint64 // in microseconds
 	breakerReqs     atomic.Uint64
 	breakerFails    atomic.Uint64
 	breakerState    atomic.Int64 // 0=Closed, 1=Half-Open, 2=Open
@@ -84,7 +85,8 @@ func (c *CircuitBreaker) RecordFailure(traceID string) {
 
 	metrics.breakerFails.Add(1)
 
-	if c.state == StateClosed {
+	switch c.state {
+	case StateClosed:
 		c.consecutiveErrors++
 		if c.consecutiveErrors >= c.failureThreshold {
 			c.state = StateOpen
@@ -98,7 +100,7 @@ func (c *CircuitBreaker) RecordFailure(traceID string) {
 				"consecutive_errors", c.consecutiveErrors,
 			)
 		}
-	} else if c.state == StateHalfOpen {
+	case StateHalfOpen:
 		c.state = StateOpen
 		c.openedAt = time.Now()
 		c.halfOpenSuccesses = 0
@@ -116,7 +118,8 @@ func (c *CircuitBreaker) RecordSuccess(traceID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.state == StateHalfOpen {
+	switch c.state {
+	case StateHalfOpen:
 		c.halfOpenSuccesses++
 		if c.halfOpenSuccesses >= c.successThreshold {
 			c.state = StateClosed
@@ -130,7 +133,7 @@ func (c *CircuitBreaker) RecordSuccess(traceID string) {
 				"state", StateClosed,
 			)
 		}
-	} else if c.state == StateClosed {
+	case StateClosed:
 		c.consecutiveErrors = 0
 	}
 }
@@ -339,6 +342,7 @@ func sendOTLPLog(traceID, spanID string, level slog.Level, bodyMsg string, keyVa
 						{"key": "service", "value": map[string]any{"stringValue": "demo-app"}},
 						{"key": "app", "value": map[string]any{"stringValue": "demo-app"}},
 						{"key": "deployment.environment", "value": map[string]any{"stringValue": "sandbox"}},
+						{"key": "deployment.environment.name", "value": map[string]any{"stringValue": "sandbox"}},
 						{"key": "environment", "value": map[string]any{"stringValue": "local"}},
 					},
 				},
@@ -358,7 +362,7 @@ func sendOTLPLog(traceID, spanID string, level slog.Level, bodyMsg string, keyVa
 	postOTLP("/v1/logs", payload)
 }
 
-func sendOTLPSpan(traceID, spanID, name string, startTime, endTime time.Time, statusCode int) {
+func sendOTLPSpan(traceID, spanID, name, method string, startTime, endTime time.Time, statusCode int) {
 	dispatchOTLP(func() {
 		startNano := uint64(startTime.UnixNano())
 		endNano := uint64(endTime.UnixNano())
@@ -377,6 +381,7 @@ func sendOTLPSpan(traceID, spanID, name string, startTime, endTime time.Time, st
 							{"key": "service", "value": map[string]any{"stringValue": "demo-app"}},
 							{"key": "app", "value": map[string]any{"stringValue": "demo-app"}},
 							{"key": "deployment.environment", "value": map[string]any{"stringValue": "sandbox"}},
+							{"key": "deployment.environment.name", "value": map[string]any{"stringValue": "sandbox"}},
 						},
 					},
 					"scopeSpans": []map[string]any{
@@ -391,8 +396,10 @@ func sendOTLPSpan(traceID, spanID, name string, startTime, endTime time.Time, st
 									"startTimeUnixNano": fmt.Sprintf("%d", startNano),
 									"endTimeUnixNano":   fmt.Sprintf("%d", endNano),
 									"attributes": []map[string]any{
+										{"key": "http.response.status_code", "value": map[string]any{"intValue": statusCode}},
+										{"key": "http.request.method", "value": map[string]any{"stringValue": method}},
 										{"key": "http.status_code", "value": map[string]any{"intValue": statusCode}},
-										{"key": "http.method", "value": map[string]any{"stringValue": "GET"}},
+										{"key": "http.method", "value": map[string]any{"stringValue": method}},
 										{"key": "http.route", "value": map[string]any{"stringValue": name}},
 									},
 									"status": map[string]any{
@@ -412,9 +419,11 @@ func sendOTLPSpan(traceID, spanID, name string, startTime, endTime time.Time, st
 
 func recordDuration(seconds float64) {
 	metrics.durationSum.Add(uint64(seconds * 1_000_000))
+	metrics.durationCount.Add(1)
 	for i, t := range leThresholds {
 		if seconds <= t {
 			metrics.durationBuckets[i].Add(1)
+			return
 		}
 	}
 }
@@ -459,7 +468,7 @@ func withInstrumentation(name string, handler func(w http.ResponseWriter, r *htt
 			"duration_ms", fmt.Sprintf("%.2f", duration*1000),
 		)
 
-		sendOTLPSpan(traceID, spanID, name, start, time.Now(), rw.statusCode)
+		sendOTLPSpan(traceID, spanID, name, r.Method, start, time.Now(), rw.statusCode)
 	}
 }
 
@@ -611,10 +620,10 @@ func handleMetrics(w http.ResponseWriter, r *http.Request) {
 		cumulative += metrics.durationBuckets[i].Load()
 		fmt.Fprintf(&sb, "http_request_duration_seconds_bucket{service=\"demo-app\",le=\"%.3f\"} %d\n", t, cumulative)
 	}
-	totalRequests := metrics.http2xx.Load() + metrics.http4xx.Load() + metrics.http5xx.Load()
-	fmt.Fprintf(&sb, "http_request_duration_seconds_bucket{service=\"demo-app\",le=\"+Inf\"} %d\n", totalRequests)
+	totalObservations := metrics.durationCount.Load()
+	fmt.Fprintf(&sb, "http_request_duration_seconds_bucket{service=\"demo-app\",le=\"+Inf\"} %d\n", totalObservations)
 	fmt.Fprintf(&sb, "http_request_duration_seconds_sum{service=\"demo-app\"} %.6f\n", float64(metrics.durationSum.Load())/1_000_000)
-	fmt.Fprintf(&sb, "http_request_duration_seconds_count{service=\"demo-app\"} %d\n\n", totalRequests)
+	fmt.Fprintf(&sb, "http_request_duration_seconds_count{service=\"demo-app\"} %d\n\n", totalObservations)
 
 	sb.WriteString("# HELP app_workerpool_queue_depth Current worker pool queue depth\n")
 	sb.WriteString("# TYPE app_workerpool_queue_depth gauge\n")

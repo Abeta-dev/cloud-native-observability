@@ -23,16 +23,17 @@ Key configuration paths:
   - `k8sattributes` (in `deploy/kubernetes/helm/otel-collector/values.yaml`) or `resource` (in Docker Compose / Single-Node VPS) enriches telemetry with pod/environment metadata.
   - `batch` MUST be last in every pipeline to group outgoing telemetry before export.
 - **Connectors**:
-  - `spanmetrics` and `servicegraph` consume `traces` and emit RED metrics to the `metrics` pipeline.
+  - `spanmetrics` and `servicegraph` consume `traces` and emit RED metrics to the dedicated `metrics/spanmetrics` pipeline (with stable SemConv `http.response.status_code` / `http.request.method` alongside legacy `http.status_code` / `http.method` dimensions).
 - **Exporters**:
   - `otlp/tempo` (`tempo:4317` in Compose; `tempo-distributor.tracing.svc.cluster.local:4317` in Kubernetes) for traces
-  - `prometheus` (`0.0.0.0:8889` with `namespace: traces_spanmetrics`) for span-derived metrics
+  - `prometheus/spanmetrics` (`0.0.0.0:8889` with `namespace: traces_spanmetrics`) for trace-derived spanmetrics (`metrics/spanmetrics` pipeline)
+  - `prometheus/app` (`0.0.0.0:8890` with NO `namespace:` prefix) for OTLP-pushed application metrics (`metrics/app` pipeline), preserving canonical metric names
   - `otlphttp/loki` (`http://loki:3100/otlp` in Compose; `http://loki-gateway.logging.svc.cluster.local/otlp` in Kubernetes) for structured logs
 
 ## 2. Loki TSDB `v13` & High-Cardinality Guardrails (`deploy/docker-compose/loki/loki-config.yml`)
 
 - Uses schema `v13` with `store: tsdb` and `allow_structured_metadata: true`.
-- **Cardinality Rule**: Keep Loki stream labels restricted to low-cardinality resource attributes (`service.name`, `service`, `app`, `deployment.environment`, `environment`, `level`). Store `trace_id`, `span_id`, `request_id`, `traceId`, `spanId`, and `requestId` in **structured metadata**, never as indexed stream labels.
+- **Cardinality Rule**: Keep Loki stream labels restricted to low-cardinality resource attributes (`service.name`, `service`, `app`, `deployment.environment`, `deployment.environment.name`, `environment`, `level`). Store `trace_id`, `span_id`, `request_id`, `traceId`, `spanId`, and `requestId` in **structured metadata**, never as indexed stream labels.
 
 ## 3. OpenTelemetry Collector `spanmetrics` Connector (`:8889`)
 

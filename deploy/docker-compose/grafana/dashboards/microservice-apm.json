@@ -40,7 +40,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total{service=\"demo-app\"}[1m]))",
+          "expr": "sum(rate(http_requests_total{service=\"$service\",status!=\"\"}[1m]))",
           "instant": true,
           "refId": "A"
         }
@@ -80,7 +80,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "(sum(rate(http_requests_total{service=\"demo-app\",status=~\"5..\"}[1m])) / sum(rate(http_requests_total{service=\"demo-app\"}[1m]))) * 100",
+          "expr": "((sum(rate(http_requests_total{service=\"$service\",status=~\"5..\"}[1m])) or vector(0)) / (sum(rate(http_requests_total{service=\"$service\",status!=\"\"}[1m])) > 0)) * 100",
           "instant": true,
           "refId": "A"
         }
@@ -118,7 +118,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"demo-app\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[1m])) by (le))",
           "instant": true,
           "refId": "A"
         }
@@ -156,7 +156,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"demo-app\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[1m])) by (le))",
           "instant": true,
           "refId": "A"
         }
@@ -191,13 +191,13 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total{service=\"demo-app\"}[1m]))",
+          "expr": "sum(rate(http_requests_total{service=\"$service\",status!=\"\"}[1m]))",
           "legendFormat": "Total RPS",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(http_requests_total{service=\"demo-app\",status=~\"5..\"}[1m]))",
+          "expr": "sum(rate(http_requests_total{service=\"$service\",status=~\"5..\"}[1m]))",
           "legendFormat": "5xx Errors/s",
           "refId": "B"
         }
@@ -232,13 +232,13 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"demo-app\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[1m])) by (le))",
           "legendFormat": "p95 Latency",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"demo-app\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{service=\"$service\"}[1m])) by (le))",
           "legendFormat": "p99 Latency",
           "refId": "B"
         }
@@ -409,6 +409,27 @@
   "refresh": "5s",
   "schemaVersion": 39,
   "tags": ["microservice", "apm", "red-metrics"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": false, "text": "demo-app", "value": "demo-app" },
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "definition": "label_values(http_requests_total, service)",
+        "hide": 0,
+        "includeAll": false,
+        "label": "Service",
+        "multi": false,
+        "name": "service",
+        "options": [],
+        "query": { "query": "label_values(http_requests_total, service)", "refId": "StandardVariableQuery" },
+        "refresh": 1,
+        "regex": "",
+        "skipUrlSync": false,
+        "sort": 1,
+        "type": "query"
+      }
+    ]
+  },
   "time": { "from": "now-15m", "to": "now" },
   "timezone": "browser",
   "title": "Microservice APM & RED Metrics",

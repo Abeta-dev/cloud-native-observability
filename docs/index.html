@@ -1394,14 +1394,18 @@ connectors:
       explicit:
         buckets: [2ms, 4ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s, 10s]
     dimensions:
+      - name: http.response.status_code
+      - name: http.request.method
       - name: http.status_code
       - name: http.method
       - name: http.route
 
 exporters:
-  prometheus:
+  prometheus/spanmetrics:
     endpoint: "0.0.0.0:8889"
     namespace: traces_spanmetrics
+  prometheus/app:
+    endpoint: "0.0.0.0:8890"
   otlp/tempo:
     endpoint: "tempo:4317"
     tls:
@@ -1415,10 +1419,14 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, transform/pii_redaction, resource, batch]
       exporters: [otlp/tempo, spanmetrics, servicegraph]
-    metrics:
-      receivers: [otlp, prometheus, spanmetrics, servicegraph]
+    metrics/spanmetrics:
+      receivers: [spanmetrics, servicegraph]
       processors: [memory_limiter, resource, batch]
-      exporters: [prometheus]
+      exporters: [prometheus/spanmetrics]
+    metrics/app:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus/app]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, transform/pii_redaction, resource, batch]
@@ -1452,12 +1460,16 @@ route:
       receiver: 'slack-notifications'
 
 inhibit_rules:
-  # Inhibit warning alerts if the entire service is down
-  - source_match:
-      alertname: 'ServiceDown'
-    target_match_re:
-      alertname: 'HighErrorRate|HighLatencyP99'
-    equal: ['service', 'namespace']</code></pre>
+  # Inhibit service-scoped warnings when a critical alert in the same alert_group is active
+  - target_matchers:
+      - severity = "warning"
+      - alert_group != ""
+      - service != ""
+    source_matchers:
+      - severity = "critical"
+      - alert_group != ""
+      - service != ""
+    equal: ["alert_group", "cluster", "service", "namespace"]</code></pre>
           </div>
         </div>
       </div>

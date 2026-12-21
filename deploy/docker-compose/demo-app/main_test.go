@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -322,4 +323,92 @@ func TestMainFunc(t *testing.T) {
 	}
 
 	otlpWG.Wait()
+}
+
+func TestHistogramBucketsMonotonicAndBoundedByInf(t *testing.T) {
+	origMetrics := metrics
+	metrics = &Metrics{}
+	defer func() { metrics = origMetrics }()
+
+	// Record observations across fast, mid, slow, and >10s overflow buckets
+	recordDuration(0.002) // <= 0.005
+	recordDuration(0.080) // <= 0.100
+	recordDuration(2.000) // <= 2.500
+	recordDuration(12.50) // > 10.000 (only +Inf)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	handleMetrics(rec, req)
+
+	body, _ := io.ReadAll(rec.Result().Body)
+	lines := strings.Split(string(body), "\n")
+
+	bucketCounts := make(map[string]uint64)
+	var orderedBuckets []uint64
+	var infCount uint64
+	var totalCount uint64
+	var sawInf, sawCount bool
+
+	for _, line := range lines {
+		if strings.HasPrefix(line, "http_request_duration_seconds_bucket{") {
+			fields := strings.Fields(line)
+			val, err := strconv.ParseUint(fields[1], 10, 64)
+			if err != nil {
+				t.Fatalf("failed to parse bucket value in %q: %v", line, err)
+			}
+			leStart := strings.Index(line, `le="`) + len(`le="`)
+			leEnd := strings.Index(line[leStart:], `"`) + leStart
+			leLabel := line[leStart:leEnd]
+			bucketCounts[leLabel] = val
+			if leLabel == "+Inf" {
+				infCount = val
+				sawInf = true
+			} else {
+				orderedBuckets = append(orderedBuckets, val)
+			}
+		} else if strings.HasPrefix(line, "http_request_duration_seconds_count{") {
+			fields := strings.Fields(line)
+			val, err := strconv.ParseUint(fields[1], 10, 64)
+			if err != nil {
+				t.Fatalf("failed to parse count value in %q: %v", line, err)
+			}
+			totalCount = val
+			sawCount = true
+		}
+	}
+
+	if !sawInf || !sawCount {
+		t.Fatalf("expected both +Inf bucket and _count in /metrics output")
+	}
+	if infCount != 4 || totalCount != 4 {
+		t.Fatalf("expected +Inf=4 and _count=4, got +Inf=%d _count=%d", infCount, totalCount)
+	}
+	if len(orderedBuckets) != len(leThresholds) {
+		t.Fatalf("expected %d finite buckets, got %d", len(leThresholds), len(orderedBuckets))
+	}
+
+	var prev uint64
+	for i, b := range orderedBuckets {
+		if b < prev {
+			t.Fatalf("histogram bucket[%d]=%d < previous=%d (non-monotonic)", i, b, prev)
+		}
+		if b > infCount {
+			t.Fatalf("histogram bucket[%d]=%d > +Inf=%d (double-cumulative inflation)", i, b, infCount)
+		}
+		prev = b
+	}
+
+	expected := map[string]uint64{
+		"0.005":  1,
+		"0.010":  1,
+		"0.100":  2,
+		"2.500":  3,
+		"10.000": 3,
+		"+Inf":   4,
+	}
+	for le, want := range expected {
+		if got := bucketCounts[le]; got != want {
+			t.Fatalf("bucket le=%q: got %d, want %d", le, got, want)
+		}
+	}
 }

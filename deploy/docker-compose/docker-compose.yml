@@ -65,7 +65,8 @@ services:
     container_name: cno-otel-collector
     ports:
       - "4318:4318" # OTLP HTTP receiver
-      - "8889:8889" # Prometheus metrics exporter
+      - "8889:8889" # Prometheus spanmetrics exporter (traces_spanmetrics_*)
+      - "8890:8890" # Prometheus OTLP app metrics exporter (unprefixed)
       - "8888:8888" # Internal collector metrics
       - "13133:13133" # Health check extension
     volumes:
