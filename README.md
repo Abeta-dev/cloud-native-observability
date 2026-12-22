@@ -9,11 +9,11 @@
 [![llms.txt](https://img.shields.io/badge/llms.txt-AI--Ready-7C3AED)](https://abeta-dev.github.io/cloud-native-observability/llms.txt)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.28+-326ce5.svg?logo=kubernetes&logoColor=white)](https://kubernetes.io)
-[![Prometheus](https://img.shields.io/badge/Prometheus-v2.51+-e6522c.svg?logo=prometheus&logoColor=white)](https://prometheus.io)
-[![Grafana](https://img.shields.io/badge/Grafana-v10.4+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com)
-[![Loki](https://img.shields.io/badge/Loki-v3.0+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com/oss/loki/)
-[![Tempo](https://img.shields.io/badge/Tempo-v2.4+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com/oss/tempo/)
-[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-v0.98+-425CC7.svg?logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
+[![Prometheus](https://img.shields.io/badge/Prometheus-v2.55+-e6522c.svg?logo=prometheus&logoColor=white)](https://prometheus.io)
+[![Grafana](https://img.shields.io/badge/Grafana-v11.6+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com)
+[![Loki](https://img.shields.io/badge/Loki-v3.4+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com/oss/loki/)
+[![Tempo](https://img.shields.io/badge/Tempo-v2.7+-f46800.svg?logo=grafana&logoColor=white)](https://grafana.com/oss/tempo/)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-v0.119+-425CC7.svg?logo=opentelemetry&logoColor=white)](https://opentelemetry.io)
 [![ArgoCD](https://img.shields.io/badge/GitOps-ArgoCD-ef6b48.svg?logo=argo&logoColor=white)](https://argo-cd.readthedocs.io)
 [![Terraform](https://img.shields.io/badge/IaC-Terraform_1.5+-7b42bc.svg?logo=terraform&logoColor=white)](deploy/terraform)
 
@@ -47,7 +47,7 @@ flowchart TD
     end
 
     subgraph "Unified Visualization"
-        Grafana["Grafana 10.4+ Single-Pane-of-Glass"]
+        Grafana["Grafana 11.6+ Single-Pane-of-Glass"]
     end
 
     App -->|OTLP Traces & Logs| OTelCol
@@ -184,7 +184,7 @@ Distributed traces ingested via OpenTelemetry Collector and Grafana Tempo are au
 
 ## 🗄️ Loki TSDB Indexing & High-Cardinality Protection
 
-Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`](deploy/docker-compose/loki/loki-config.yml) using the `tsdb` store with a 24-hour index period (`schema: v13`). To avoid catastrophic label cardinality explosions, incoming telemetry is strictly partitioned into indexed labels vs. structured metadata:
+Grafana Loki 3.4+ is configured in [`deploy/docker-compose/loki/loki-config.yml`](deploy/docker-compose/loki/loki-config.yml) using the `tsdb` store with a 24-hour index period (`schema: v13`). To avoid catastrophic label cardinality explosions, incoming telemetry is strictly partitioned into indexed labels vs. structured metadata:
 
 | Attribute Type | Configuration | Field Names | Architectural Purpose |
 |---|---|---|---|
@@ -207,7 +207,7 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `HTTPRequestTimeoutSpike` | `sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0) > 0.01` (`>= 50` req/5m) for 2m | `critical` | Latency / Errors | Immediate page; inspect Tempo traces & `ginmw.Timeout` deadline breaches |
 | `FrontendUnhandledErrorBurst` | `sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5` for 2m | `warning` | Errors (RUM) | Slack notification; inspect `frontend-rum-errors.json` & Loki |
 | `FrontendMainThreadFreezeSpike` | `histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500` for 2m | `warning` | Latency (RUM) | Slack notification; inspect client long tasks & payloads |
-| `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / sum(rate(rum_api_requests_total[5m])) by (service_name) > 0.02` for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
+| `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total{status_class!=""}[5m])) by (service_name) > 0) > 0.02` (`>= 20` req/5m) for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
 | `TransactionalOutboxBacklogHigh` | `sum(outbox_pending_events) by (service_name) > 1000` for 5m | `warning` | Saturation (Outbox) | Slack notification; scale `outbox-worker` & inspect queue |
 | `TransactionalOutboxDeadLetterSpike` | `sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5` | `critical` | Errors (Outbox) | Immediate page; inspect dead-letter events & replay |
 | `CDCReplicationLagHigh` | `max(cdc_replication_lag_seconds) by (service_name, connector) > 30` for 5m | `critical` | Latency (CDC) | Immediate page; verify replication slot & connector health |

@@ -30,6 +30,8 @@ cleanup() {
     docker compose -f "${COMPOSE_FILE}" logs --tail=40 demo-app || true
     echo "--- Recent prometheus logs ---"
     docker compose -f "${COMPOSE_FILE}" logs --tail=40 prometheus || true
+    echo "--- Recent otel-collector logs ---"
+    docker compose -f "${COMPOSE_FILE}" logs --tail=40 otel-collector || true
   fi
   echo "🧹 [Smoke Test] Tearing down Docker Compose stack..."
   docker compose -f "${COMPOSE_FILE}" down -v --remove-orphans || true
@@ -171,6 +173,15 @@ query_prometheus_assert 'max_over_time(app_circuit_breaker_state[3m]) >= 1' 'Cir
 # 5. Assert app_workerpool_tasks_dropped_total increments (> 0)
 query_prometheus_assert 'app_workerpool_tasks_dropped_total > 0' 'Worker pool tasks dropped total > 0 (app_workerpool_tasks_dropped_total > 0)'
 
+# 6. Assert OTel Collector internal metrics (:8888 via service.telemetry.metrics.readers) is UP
+query_prometheus_assert 'up{job="otel-collector-internal"} == 1' 'OTel Collector internal metrics (:8888) target is UP (up{job="otel-collector-internal"} == 1)'
+
+# 7. Assert OTel Collector spanmetrics (:8889) is UP
+query_prometheus_assert 'up{job="otel-collector"} == 1' 'OTel Collector spanmetrics (:8889) target is UP (up{job="otel-collector"} == 1)'
+
+# 8. Assert OTel Collector unprefixed OTLP app metrics (:8890) is UP
+query_prometheus_assert 'up{job="otel-collector-app-metrics"} == 1' 'OTel Collector OTLP app metrics (:8890) target is UP (up{job="otel-collector-app-metrics"} == 1)'
+
 echo "=============================================================================="
-echo "🎯 All 5 Prometheus telemetry assertions verified successfully!"
+echo "🎯 All 8 Prometheus telemetry assertions verified successfully!"
 echo "=============================================================================="

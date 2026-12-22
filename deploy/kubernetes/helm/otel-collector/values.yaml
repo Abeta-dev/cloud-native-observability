@@ -3,7 +3,7 @@ mode: "daemonset"
 
 image:
   repository: otel/opentelemetry-collector-contrib
-  tag: 0.98.0
+  tag: 0.119.0
 
 resources:
   requests:
@@ -15,6 +15,9 @@ resources:
 
 config:
   receivers:
+    jaeger: null
+    prometheus: null
+    zipkin: null
     otlp:
       protocols:
         grpc:
@@ -41,10 +44,10 @@ config:
             - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
             - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
             - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
             - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
             - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
         - context: spanevent
           statements:
@@ -52,10 +55,10 @@ config:
             - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
             - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
             - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
             - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
             - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
       log_statements:
         - context: log
@@ -64,18 +67,18 @@ config:
             - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
             - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
             - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+            - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
             - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+            - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
             - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
             - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]") where IsString(body)
             - replace_pattern(body, "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]") where IsString(body)
             - replace_pattern(body, "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]") where IsString(body)
-            - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]") where IsString(body)
+            - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]") where IsString(body)
             - replace_pattern(body, "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]") where IsString(body)
-            - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]") where IsString(body)
-            - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]") where IsString(body)
+            - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]") where IsString(body)
+            - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]") where IsString(body)
             - replace_pattern(body, "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]") where IsString(body)
     k8sattributes:
       auth_type: "serviceAccount"
@@ -114,6 +117,7 @@ config:
         max_items: 1000
 
   exporters:
+    debug: null
     otlp/tempo:
       endpoint: tempo-distributor.tracing.svc.cluster.local:4317
       tls:
@@ -129,7 +133,20 @@ config:
       endpoint: 0.0.0.0:8890
 
   service:
+    telemetry:
+      metrics:
+        address: null
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: "${env:MY_POD_IP}"
+                  port: 8888
+                  without_scope_info: true
+                  without_type_suffix: true
+                  without_units: true
     pipelines:
+      metrics: null
       traces:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
@@ -148,6 +165,19 @@ config:
         exporters: [otlphttp/loki]
 
 ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  metrics:
+    enabled: true
+    containerPort: 8888
+    servicePort: 8888
+    protocol: TCP
   prometheus:
     enabled: true
     containerPort: 8889
@@ -158,3 +188,30 @@ ports:
     containerPort: 8890
     servicePort: 8890
     protocol: TCP
+
+# Prometheus Operator scrape wiring (matches Docker Compose :8888/:8889/:8890 parity):
+# - podMonitor renders for default mode: "daemonset" (chart 0.88.0 template guard).
+# - serviceMonitor renders when overridden to mode: "deployment" or "statefulset".
+podMonitor:
+  enabled: true
+  extraLabels:
+    release: kube-prometheus-stack
+  metricsEndpoints:
+    - port: metrics
+      interval: 15s
+    - port: prometheus
+      interval: 15s
+    - port: prometheus-app
+      interval: 15s
+
+serviceMonitor:
+  enabled: true
+  extraLabels:
+    release: kube-prometheus-stack
+  metricsEndpoints:
+    - port: metrics
+      interval: 15s
+    - port: prometheus
+      interval: 15s
+    - port: prometheus-app
+      interval: 15s

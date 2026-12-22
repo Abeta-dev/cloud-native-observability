@@ -66,8 +66,8 @@ body:
         - Docker / Docker Compose Version: [e.g. 24.0 / 2.24]
         - Kubernetes / Helm Version: [e.g. k8s 1.28, Helm 3.14]
         - Terraform Version: [e.g. 1.5.7]
-        - Promtool Version: [e.g. 2.51.0]
-        - OpenTelemetry Collector Version: [e.g. 0.98.0]
+        - Promtool Version: [e.g. 2.55.1]
+        - OpenTelemetry Collector Version: [e.g. 0.119.0]
     validations:
       required: false
   - type: checkboxes

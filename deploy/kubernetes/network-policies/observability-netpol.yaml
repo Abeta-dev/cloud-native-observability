@@ -1,11 +1,12 @@
 # ==============================================================================
 # Kubernetes NetworkPolicy: Observability Telemetry Plane Isolation
 # ==============================================================================
-# Restricts ingress and egress in the monitoring namespace so Prometheus,
-# Grafana, Alertmanager, Loki, Tempo, and OpenTelemetry Collector communicate
-# over explicitly permitted telemetry ports (4317/4318 OTLP, 8889 spanmetrics,
-# 8890 OTLP app metrics, 9090 Prometheus, 9093 Alertmanager, 3000 Grafana,
-# 3100 Loki, 3200 Tempo).
+# Restricts ingress and egress in the monitoring and opentelemetry namespaces:
+# - Application namespaces may ONLY push OTLP telemetry (4317 gRPC / 4318 HTTP)
+#   and reach Grafana UI (3000 via ingress controller).
+# - Internal metrics scrape & backend ports (8888 collector self-telemetry,
+#   8889 spanmetrics, 8890 OTLP app metrics, 9090 Prometheus, 9093 Alertmanager,
+#   3100 Loki, 3200 Tempo) are restricted strictly to observability namespaces.
 # ==============================================================================
 
 apiVersion: networking.k8s.io/v1
@@ -22,23 +23,37 @@ spec:
     - Ingress
     - Egress
   ingress:
-    # Allow intra-namespace communication between Prometheus, Grafana, Alertmanager, and OTel Collector
+    # Allow intra-namespace communication between Prometheus, Grafana, Alertmanager, and co-located collectors
     - from:
         - podSelector: {}
-    # Allow application namespaces to push OTLP telemetry (4317 gRPC / 4318 HTTP) and scrape metrics
+    # Allow application namespaces strictly to push OTLP telemetry (4317/4318) and access Grafana UI (3000)
     - from:
         - namespaceSelector: {}
       ports:
         - protocol: TCP
           port: 3000
         - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+    # Restrict internal backend & collector scrape ports strictly to observability plane namespaces
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - monitoring
+                  - opentelemetry
+                  - logging
+                  - tracing
+      ports:
+        - protocol: TCP
           port: 3100
         - protocol: TCP
           port: 3200
         - protocol: TCP
-          port: 4317
-        - protocol: TCP
-          port: 4318
+          port: 8888
         - protocol: TCP
           port: 8889
         - protocol: TCP
@@ -54,10 +69,79 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Allow intra-cluster telemetry scraping and forwarding to logging/tracing namespaces and Kubernetes API
+    # Allow intra-cluster telemetry scraping and forwarding to logging/tracing/opentelemetry namespaces and Kubernetes API
     - to:
         - namespaceSelector: {}
     # Allow outbound HTTPS for Alertmanager webhook receivers (PagerDuty / Slack) and cloud object storage (S3 / GCS)
     - ports:
         - protocol: TCP
           port: 443
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opentelemetry-collector-plane
+  namespace: opentelemetry
+  labels:
+    app.kubernetes.io/part-of: cloud-native-observability
+    tier: observability
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow intra-namespace collector communication (e.g., 2-tier DaemonSet -> Gateway loadbalancing)
+    - from:
+        - podSelector: {}
+    # Allow application namespaces strictly to push OTLP telemetry (4317 gRPC / 4318 HTTP)
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+    # Allow Prometheus in monitoring namespace to scrape collector self-telemetry (:8888), spanmetrics (:8889), and OTLP app metrics (:8890)
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - protocol: TCP
+          port: 8888
+        - protocol: TCP
+          port: 8889
+        - protocol: TCP
+          port: 8890
+  egress:
+    # Allow DNS resolution via kube-dns / CoreDNS
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow forwarding traces to Tempo (tracing / monitoring) and OTLP logs to Loki (logging / monitoring)
+    - to:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - monitoring
+                  - logging
+                  - tracing
+                  - opentelemetry
+      ports:
+        - protocol: TCP
+          port: 3100
+        - protocol: TCP
+          port: 4317
+        - protocol: TCP
+          port: 4318
+    # Allow Kubernetes API access for k8sattributes metadata enrichment
+    - ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 6443

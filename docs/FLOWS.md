@@ -20,7 +20,7 @@ flowchart LR
     SpanM -->|Scrape| Prom
     AppM -->|Scrape| Prom
     Batch -->|Logs + trace_id/span_id\nas structured metadata| Loki["Grafana Loki\n(TSDB v13)"]
-    Prom --> Graf["Grafana 10.4+\n(Unified Exemplars + Trace-to-Logs)"]
+    Prom --> Graf["Grafana 11.6+\n(Unified Exemplars + Trace-to-Logs)"]
     Tempo --> Graf
     Loki --> Graf
 ```
@@ -29,7 +29,7 @@ flowchart LR
 - **`memory_limiter` is always the first processor** in every OTel Collector pipeline (`traces`, `metrics`, `logs`) to prevent OOM cascades under traffic bursts.
 - **Edge PII & credential redaction (`transform/pii_redaction`)** scrubs sensitive span, span-event, and log attributes (`authorization`, `cookie`, `password`, `token`, `secret`, `api_key`) and Bearer/credential patterns in attribute values and log bodies before export to Tempo or Loki.
 - **Loki TSDB `v13` cardinality guardrail**: High-cardinality IDs (`trace_id`, `span_id`, `request_id`) flow into Loki **structured metadata**, never into indexed stream labels.
-- **Spanmetrics & OTLP app metrics separation**: Trace-derived RED metrics flow through `metrics/spanmetrics` -> `prometheus/spanmetrics` on `:8889` (`namespace: traces_spanmetrics`), while application-pushed OTLP metrics flow through `metrics/app` -> `prometheus/app` on `:8890` with **no namespace prefix** so canonical metric names are never mangled.
+- **Spanmetrics & OTLP app metrics separation**: Trace-derived RED metrics flow through `metrics/spanmetrics` -> `prometheus/spanmetrics` on `:8889` (`namespace: traces_spanmetrics`), while application-pushed OTLP metrics flow through `metrics/app` -> `prometheus/app` on `:8890` with **no namespace prefix** so canonical metric names are never mangled. In Kubernetes (`deploy/kubernetes/helm/otel-collector/values.yaml`), both `podMonitor` (DaemonSet default) and `serviceMonitor` (Deployment/StatefulSet override) scrape `:8888`, `:8889`, and `:8890` for full Docker Compose parity.
 
 ---
 

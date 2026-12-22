@@ -77,8 +77,8 @@ TEST_FILES=(
 
 PROMTOOL_BIN="promtool"
 if ! command -v promtool >/dev/null 2>&1; then
-  if [ -x "/tmp/prometheus-2.51.0.darwin-arm64/promtool" ]; then
-    PROMTOOL_BIN="/tmp/prometheus-2.51.0.darwin-arm64/promtool"
+  if [ -x "/tmp/prometheus-2.55.1.darwin-arm64/promtool" ]; then
+    PROMTOOL_BIN="/tmp/prometheus-2.55.1.darwin-arm64/promtool"
   fi
 fi
 
@@ -89,10 +89,10 @@ if command -v "${PROMTOOL_BIN}" >/dev/null 2>&1 || [ -x "${PROMTOOL_BIN}" ]; the
     "${PROMTOOL_BIN}" test rules "${tf}"
   done
 elif command -v docker >/dev/null 2>&1; then
-  echo "Using Docker promtool (prom/prometheus:v2.51.0)..."
+  echo "Using Docker promtool (prom/prometheus:v2.55.1)..."
   for tf in "${TEST_FILES[@]}"; do
     echo "Testing: ${tf}"
-    docker run --rm -v "${ROOT_DIR}:/workspace" -w /workspace --entrypoint promtool prom/prometheus:v2.51.0 test rules "${tf}"
+    docker run --rm -v "${ROOT_DIR}:/workspace" -w /workspace --entrypoint promtool prom/prometheus:v2.55.1 test rules "${tf}"
   done
 else
   echo "❌ Error: Neither promtool nor docker is available to execute rule unit tests."

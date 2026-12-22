@@ -258,7 +258,7 @@ Standard Operating Procedures (SOPs) for on-call SRE and Platform Engineers resp
 <a id="frontendapifivexxsurge"></a>
 ### `FrontendAPIFiveXXSurge`
 - **Severity**: `critical` (Immediate Page)
-- **Condition**: Client-observed API 5xx error ratio exceeds `2%` (`0.02`) over 5 minutes (`sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0) > 0.02`).
+- **Condition**: Client-observed API 5xx error ratio exceeds `2%` (`0.02`) with at least `20` requests over 5 minutes (`(sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total{status_class!=""}[5m])) by (service_name) > 0)) > 0.02 and sum(increase(rum_api_requests_total{status_class!=""}[5m])) by (service_name) >= 20`). Filters `{status_class!=""}` on denominator and volume floor to prevent 2x double-counting if an unlabeled total series is emitted.
 - **Target SLA Impact**: End-user API calls failing across `frontend-web` despite potential edge or CDN caching.
 - **Triage Steps**:
   1. Cross-check [Frontend RUM & Runtime Errors](http://localhost:3000/d/frontend-rum-errors) against [Microservice Golden Signals](http://localhost:3000/d/microservice-golden-signals) to determine if failures originate in `api-gateway` or upstream services.

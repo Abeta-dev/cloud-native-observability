@@ -31,14 +31,21 @@ groups:
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendmainthreadfreezespike"
 
       # -------------------------------------------------------------------------
-      # 3. Client-Observed API 5xx Surge (> 2% 5xx ratio over 5 minutes)
+      # 3. Client-Observed API 5xx Surge (> 2% 5xx ratio over 5 minutes, >= 20 reqs/5m)
       # -------------------------------------------------------------------------
       - alert: FrontendAPIFiveXXSurge
-        expr: sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0) > 0.02
+        expr: |
+          (
+            sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name)
+            /
+            (sum(rate(rum_api_requests_total{status_class!=""}[5m])) by (service_name) > 0)
+          ) > 0.02
+          and
+          sum(increase(rum_api_requests_total{status_class!=""}[5m])) by (service_name) >= 20
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: "High client-observed API 5xx ratio on {{ $labels.service_name }}"
-          description: "Client-observed API 5xx error ratio for {{ $labels.service_name }} exceeds 2% (0.02) over the last 5 minutes."
+          description: "Client-observed API 5xx error ratio for {{ $labels.service_name }} exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
           runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"

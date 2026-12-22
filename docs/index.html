@@ -905,7 +905,7 @@
           <div class="status-pill info" role="listitem">CI Gates: Passing</div>
           <div class="status-pill success" role="listitem">demo-app Coverage: 100.0%</div>
           <div class="status-pill purple" role="listitem">Terraform: 1.5+</div>
-          <div class="status-pill amber" role="listitem">OTel Collector: v0.98+</div>
+          <div class="status-pill amber" role="listitem">OTel Collector: v0.119+</div>
         </div>
 
         <!-- Quick Start Terminal -->
@@ -1375,13 +1375,13 @@ processors:
         statements:
           - delete_matching_keys(attributes, "(?i)(^|.*[._-])(authorization|cookie|set-cookie|password|passwd|secret|token|api[_-]?key|apikey|private[_-]?key|ssn|cvv|credit[_-]?card|card[_-]?number|aadhaar|aadhar|pan|pan[_-]?number)($|[._-].*)")
           - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
-          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
     log_statements:
       - context: log
         statements:
           - delete_matching_keys(attributes, "(?i)(^|.*[._-])(authorization|cookie|set-cookie|password|passwd|secret|token|api[_-]?key|apikey|private[_-]?key|ssn|cvv|credit[_-]?card|card[_-]?number|aadhaar|aadhar|pan|pan[_-]?number)($|[._-].*)")
           - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]") where IsString(body)
-          - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]") where IsString(body)
+          - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]") where IsString(body)
 
   batch:
     send_batch_size: 1024
@@ -1430,7 +1430,18 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, transform/pii_redaction, resource, batch]
-      exporters: [otlphttp/loki]</code></pre>
+      exporters: [otlphttp/loki]
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "0.0.0.0"
+                port: 8888
+                without_scope_info: true
+                without_type_suffix: true
+                without_units: true</code></pre>
           </div>
 
           <!-- Tab 3 -->

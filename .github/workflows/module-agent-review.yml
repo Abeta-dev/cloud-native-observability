@@ -357,7 +357,7 @@ jobs:
                   if rid != latest_rev_id:
                       update_review_body(rid, "_Superseded by latest Module Code-Owner Agent review._")
           else:
-              rc_app, _, _ = gh("pr", "review", str(pr_num), "--approve", "--body-file", report_file)
+              rc_app, _, _ = gh("pr", "review", str(pr_num), "--comment", "--body-file", report_file)
               if rc_app != 0:
                   gh("pr", "review", str(pr_num), "--comment", "--body-file", report_file)
               print(f"✅ Submitted PR review (STATIC & MODULE GATES PASSED, 0 Unresolved Threads) on PR #{pr_num}")

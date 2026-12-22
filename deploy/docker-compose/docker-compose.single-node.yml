@@ -23,7 +23,7 @@ services:
   # 1. OpenTelemetry Collector - Loopback OTLP Gateway (256 MiB cap)
   # Listens strictly on 127.0.0.1:{4317,4318,8888,8889,8890,13133}.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.98.0
+    image: otel/opentelemetry-collector-contrib:0.119.0
     container_name: cno-single-node-otel-collector
     network_mode: host
     volumes:
@@ -53,7 +53,7 @@ services:
   # 2. Prometheus - Metrics Scrape, TSDB (15d / 2GB cap) & Alert Evaluation (512 MiB cap)
   # Listens strictly on 127.0.0.1:9090.
   prometheus:
-    image: prom/prometheus:v2.51.0
+    image: prom/prometheus:v2.55.1
     container_name: cno-single-node-prometheus
     network_mode: host
     volumes:
@@ -92,7 +92,7 @@ services:
   # 3. Loki - Centralized Structured Log Store (TSDB v13, 14d retention, 384 MiB cap)
   # Listens strictly on 127.0.0.1:{3100,9096}; verify via http://127.0.0.1:3100/ready.
   loki:
-    image: grafana/loki:3.0.0
+    image: grafana/loki:3.4.2
     container_name: cno-single-node-loki
     network_mode: host
     volumes:
@@ -115,7 +115,7 @@ services:
   # 4. Tempo - Distributed Trace Store (7d retention, 384 MiB cap)
   # Listens strictly on 127.0.0.1:{3200,4320,4321,9095}; verify via http://127.0.0.1:3200/ready.
   tempo:
-    image: grafana/tempo:2.4.1
+    image: grafana/tempo:2.7.2
     container_name: cno-single-node-tempo
     network_mode: host
     volumes:
@@ -138,7 +138,7 @@ services:
   # 5. Alertmanager - Alert Deduplication, Inhibition & Routing (128 MiB cap)
   # Listens strictly on 127.0.0.1:9093 (cluster gossip disabled on single-node host).
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.28.1
     container_name: cno-single-node-alertmanager
     network_mode: host
     volumes:
@@ -171,7 +171,7 @@ services:
   # 6. Grafana - Subpath Auth-Proxy UI behind Reverse-Proxy forward_auth (384 MiB cap)
   # Listens strictly on 127.0.0.1:3000 with static login & basic auth disabled.
   grafana:
-    image: grafana/grafana:10.4.0
+    image: grafana/grafana:11.6.16
     container_name: cno-single-node-grafana
     network_mode: host
     environment:
@@ -233,7 +233,7 @@ services:
   # 7. Node Exporter - Host VPS CPU, RAM, Disk, FD & Network Metrics (64 MiB cap)
   # Listens strictly on 127.0.0.1:9100 with read-only host filesystem mounts.
   node-exporter:
-    image: prom/node-exporter:v1.8.2
+    image: prom/node-exporter:v1.9.1
     container_name: cno-single-node-node-exporter
     network_mode: host
     pid: host

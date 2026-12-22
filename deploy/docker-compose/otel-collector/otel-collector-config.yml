@@ -25,10 +25,10 @@ processors:
           - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
           - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
           - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
           - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
           - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
       - context: spanevent
         statements:
@@ -36,10 +36,10 @@ processors:
           - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
           - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
           - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
           - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
           - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
     log_statements:
       - context: log
@@ -48,18 +48,18 @@ processors:
           - replace_all_patterns(attributes, "value", "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]")
           - replace_all_patterns(attributes, "value", "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]")
           - replace_all_patterns(attributes, "value", "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]")
-          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]")
+          - replace_all_patterns(attributes, "value", "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]")
           - replace_all_patterns(attributes, "value", "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]")
-          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]")
+          - replace_all_patterns(attributes, "value", "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]")
           - replace_all_patterns(attributes, "value", "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]")
           - replace_pattern(body, "(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+", "Bearer [REDACTED]") where IsString(body)
           - replace_pattern(body, "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b", "[REDACTED_JWT]") where IsString(body)
           - replace_pattern(body, "\\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\\b", "[REDACTED_KEY]") where IsString(body)
-          - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "${1}[REDACTED]") where IsString(body)
+          - replace_pattern(body, "(?i)([\"']?(?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|secret|password|passwd|cvv|otp|mpin)[\"']?\\s*[:=]\\s*[\"']?)[^\\s&;,}\"']+", "$${1}[REDACTED]") where IsString(body)
           - replace_pattern(body, "\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}\\b", "[REDACTED_EMAIL]") where IsString(body)
-          - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "${1}[REDACTED_PAN]") where IsString(body)
-          - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "${1}[REDACTED_AADHAAR]") where IsString(body)
+          - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[A-Z]{5}[0-9]{4}[A-Z]\\b", "$${1}[REDACTED_PAN]") where IsString(body)
+          - replace_pattern(body, "(^|[\\s:=\"'({\\[,])[2-9][0-9]{3}[\\s-]?[0-9]{4}[\\s-]?[0-9]{4}\\b", "$${1}[REDACTED_AADHAAR]") where IsString(body)
           - replace_pattern(body, "\\+91[\\s-]?[6-9][0-9]{9}\\b", "[REDACTED_PHONE]") where IsString(body)
   resource:
     attributes:
@@ -136,4 +136,12 @@ service:
     logs:
       level: "info"
     metrics:
-      address: "0.0.0.0:8888"
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "0.0.0.0"
+                port: 8888
+                without_scope_info: true
+                without_type_suffix: true
+                without_units: true

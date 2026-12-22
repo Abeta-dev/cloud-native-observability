@@ -10,7 +10,7 @@ Key configuration paths:
 - `deploy/kubernetes/alerts/slo-alerts.yaml` & `deploy/kubernetes/alerts/k8s-node-alerts.yaml`
 - `deploy/kubernetes/alerts/alertmanager.yaml`
 - `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`
-- `deploy/docker-compose/prometheus/alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, & `alerts-compliance-security.yml`
+- `deploy/docker-compose/prometheus/alerts.yml`, `alerts-rum.yml` (volume-gated `FrontendAPIFiveXXSurge` `>= 20` req/5m), `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, & `alerts-compliance-security.yml`
 - `deploy/terraform/modules/grafana_provisioning/alerts.tf`
 
 ## 1. Canonical HTTP Availability SLI & Recording Rules
