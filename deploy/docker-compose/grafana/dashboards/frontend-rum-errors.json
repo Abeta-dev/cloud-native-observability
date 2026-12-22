@@ -95,13 +95,13 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(rum_api_requests_total{status_class=\"4xx\"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0)",
+          "expr": "sum(rate(rum_api_requests_total{status_class=\"4xx\"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total{status_class!=\"\"}[5m])) by (service_name) > 0)",
           "legendFormat": "{{service_name}} 4xx Ratio",
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "expr": "sum(rate(rum_api_requests_total{status_class=\"5xx\"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0)",
+          "expr": "sum(rate(rum_api_requests_total{status_class=\"5xx\"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total{status_class!=\"\"}[5m])) by (service_name) > 0)",
           "legendFormat": "{{service_name}} 5xx Ratio",
           "refId": "B"
         }

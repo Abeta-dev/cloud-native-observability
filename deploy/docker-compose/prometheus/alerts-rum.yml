@@ -38,10 +38,10 @@ groups:
           (
             sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name)
             /
-            (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0)
+            (sum(rate(rum_api_requests_total{status_class!=""}[5m])) by (service_name) > 0)
           ) > 0.02
           and
-          sum(increase(rum_api_requests_total[5m])) by (service_name) >= 20
+          sum(increase(rum_api_requests_total{status_class!=""}[5m])) by (service_name) >= 20
         for: 2m
         labels:
           severity: critical

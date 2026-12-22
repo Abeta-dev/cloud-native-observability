@@ -184,7 +184,7 @@ Distributed traces ingested via OpenTelemetry Collector and Grafana Tempo are au
 
 ## 🗄️ Loki TSDB Indexing & High-Cardinality Protection
 
-Grafana Loki 3.0+ is configured in [`deploy/docker-compose/loki/loki-config.yml`](deploy/docker-compose/loki/loki-config.yml) using the `tsdb` store with a 24-hour index period (`schema: v13`). To avoid catastrophic label cardinality explosions, incoming telemetry is strictly partitioned into indexed labels vs. structured metadata:
+Grafana Loki 3.4+ is configured in [`deploy/docker-compose/loki/loki-config.yml`](deploy/docker-compose/loki/loki-config.yml) using the `tsdb` store with a 24-hour index period (`schema: v13`). To avoid catastrophic label cardinality explosions, incoming telemetry is strictly partitioned into indexed labels vs. structured metadata:
 
 | Attribute Type | Configuration | Field Names | Architectural Purpose |
 |---|---|---|---|
@@ -207,7 +207,7 @@ In addition to multi-window burn rate alerts, the stack defines production-ready
 | `HTTPRequestTimeoutSpike` | `sum(rate(http_requests_total{status="504"}[5m])) by (service, instance) / (sum(rate(http_requests_total{status!=""}[5m])) by (service, instance) > 0) > 0.01` (`>= 50` req/5m) for 2m | `critical` | Latency / Errors | Immediate page; inspect Tempo traces & `ginmw.Timeout` deadline breaches |
 | `FrontendUnhandledErrorBurst` | `sum(rate(rum_frontend_errors_total[5m])) by (service_name, error_kind) > 0.5` for 2m | `warning` | Errors (RUM) | Slack notification; inspect `frontend-rum-errors.json` & Loki |
 | `FrontendMainThreadFreezeSpike` | `histogram_quantile(0.95, sum(rate(rum_ui_freeze_duration_ms_bucket[5m])) by (le, service_name)) > 1500` for 2m | `warning` | Latency (RUM) | Slack notification; inspect client long tasks & payloads |
-| `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total[5m])) by (service_name) > 0) > 0.02` (`>= 20` req/5m) for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
+| `FrontendAPIFiveXXSurge` | `sum(rate(rum_api_requests_total{status_class="5xx"}[5m])) by (service_name) / (sum(rate(rum_api_requests_total{status_class!=""}[5m])) by (service_name) > 0) > 0.02` (`>= 20` req/5m) for 2m | `critical` | Availability (RUM) | Immediate page; correlate client 5xx with `api-gateway` |
 | `TransactionalOutboxBacklogHigh` | `sum(outbox_pending_events) by (service_name) > 1000` for 5m | `warning` | Saturation (Outbox) | Slack notification; scale `outbox-worker` & inspect queue |
 | `TransactionalOutboxDeadLetterSpike` | `sum(increase(outbox_dead_letter_total[15m])) by (service_name, event_type) > 5` | `critical` | Errors (Outbox) | Immediate page; inspect dead-letter events & replay |
 | `CDCReplicationLagHigh` | `max(cdc_replication_lag_seconds) by (service_name, connector) > 30` for 5m | `critical` | Latency (CDC) | Immediate page; verify replication slot & connector health |

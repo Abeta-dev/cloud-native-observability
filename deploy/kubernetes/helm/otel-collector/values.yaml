@@ -15,6 +15,9 @@ resources:
 
 config:
   receivers:
+    jaeger: null
+    prometheus: null
+    zipkin: null
     otlp:
       protocols:
         grpc:
@@ -114,6 +117,7 @@ config:
         max_items: 1000
 
   exporters:
+    debug: null
     otlp/tempo:
       endpoint: tempo-distributor.tracing.svc.cluster.local:4317
       tls:
@@ -129,7 +133,20 @@ config:
       endpoint: 0.0.0.0:8890
 
   service:
+    telemetry:
+      metrics:
+        address: null
+        readers:
+          - pull:
+              exporter:
+                prometheus:
+                  host: "${env:MY_POD_IP}"
+                  port: 8888
+                  without_scope_info: true
+                  without_type_suffix: true
+                  without_units: true
     pipelines:
+      metrics: null
       traces:
         receivers: [otlp]
         processors: [memory_limiter, k8sattributes, transform/pii_redaction, batch]
@@ -148,6 +165,14 @@ config:
         exporters: [otlphttp/loki]
 
 ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
   metrics:
     enabled: true
     containerPort: 8888
@@ -169,6 +194,8 @@ ports:
 # - serviceMonitor renders when overridden to mode: "deployment" or "statefulset".
 podMonitor:
   enabled: true
+  extraLabels:
+    release: kube-prometheus-stack
   metricsEndpoints:
     - port: metrics
       interval: 15s
@@ -179,6 +206,8 @@ podMonitor:
 
 serviceMonitor:
   enabled: true
+  extraLabels:
+    release: kube-prometheus-stack
   metricsEndpoints:
     - port: metrics
       interval: 15s

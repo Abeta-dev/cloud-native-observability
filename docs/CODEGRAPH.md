@@ -86,7 +86,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
 - **Single-Node VPS Profile**: `deploy/docker-compose/docker-compose.single-node.yml` + loopback configs (`deploy/docker-compose/single-node/{otel-collector-config.yml,prometheus.yml,loki-config.yml,tempo-config.yml,datasources.yml}`), documented in `docs/SINGLE_NODE_VPS_GUIDE.md` & `docs/adr/0004-single-node-host-loopback-lgtm.md`
-- **OTel Collector Helm Profile**: `deploy/kubernetes/helm/otel-collector/values.yaml` (`podMonitor` & `serviceMonitor` scraping `:8888`, `:8889`, and `:8890`) + `values-sampling-tail.yaml` (stable OTel SemConv `url.path` with `http.target` fallback)
+- **OTel Collector Helm Profile**: `deploy/kubernetes/helm/otel-collector/values.yaml` (`service.telemetry.metrics.readers`, disabled unused chart default `metrics` pipeline & legacy Jaeger/Zipkin ports, `podMonitor` & `serviceMonitor` with `extraLabels: { release: kube-prometheus-stack }` scraping `:8888`, `:8889`, and `:8890`) + `values-sampling-tail.yaml` (anchored prefix regex + `cache_max_size: 1024` on stable OTel SemConv `url.path` with query-safe `http.target` fallback) + `deploy/kubernetes/network-policies/observability-netpol.yaml` (`monitoring` & `opentelemetry` namespace isolation)
 - **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.1`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`

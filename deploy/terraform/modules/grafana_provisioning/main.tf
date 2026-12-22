@@ -13,7 +13,7 @@ resource "grafana_data_source" "prometheus" {
     timeInterval      = "5s"
     manageAlerts      = true
     prometheusType    = "Prometheus"
-    prometheusVersion = "2.51.0"
+    prometheusVersion = "2.55.1"
   })
 }
 

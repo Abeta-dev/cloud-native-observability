@@ -172,12 +172,21 @@ jobs:
           helm template test-kps prometheus-community/kube-prometheus-stack --version 58.7.1 -f deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml | kubeconform -strict -ignore-missing-schemas
           helm template test-tempo grafana/tempo-distributed --version 1.9.1 -f deploy/kubernetes/helm/tempo/values.yaml | kubeconform -strict -ignore-missing-schemas
           helm template test-loki grafana/loki --version 5.43.3 -f deploy/kubernetes/helm/loki/values.yaml | kubeconform -strict -ignore-missing-schemas
-          helm template test-otel open-telemetry/opentelemetry-collector --version 0.88.0 -f deploy/kubernetes/helm/otel-collector/values.yaml | kubeconform -strict -ignore-missing-schemas
+          helm template test-otel open-telemetry/opentelemetry-collector --version 0.88.0 \
+            -f deploy/kubernetes/helm/otel-collector/values.yaml | kubeconform -strict -ignore-missing-schemas
+          helm template test-otel-deploy open-telemetry/opentelemetry-collector --version 0.88.0 \
+            -f deploy/kubernetes/helm/otel-collector/values.yaml --set mode=deployment | kubeconform -strict -ignore-missing-schemas
+          helm template test-otel-tail open-telemetry/opentelemetry-collector --version 0.88.0 \
+            -f deploy/kubernetes/helm/otel-collector/values.yaml \
+            -f deploy/kubernetes/helm/otel-collector/values-sampling-tail.yaml | kubeconform -strict -ignore-missing-schemas
+          helm template test-otel-prob open-telemetry/opentelemetry-collector --version 0.88.0 \
+            -f deploy/kubernetes/helm/otel-collector/values.yaml \
+            -f deploy/kubernetes/helm/otel-collector/values-sampling-probabilistic.yaml | kubeconform -strict -ignore-missing-schemas
 
       - name: Validate Kubernetes Manifests with Kubeconform
         run: |
           echo "Validating Kubernetes manifests with Kubeconform..."
-          kubeconform -summary -strict -ignore-missing-schemas deploy/kubernetes/alerts/k8s-node-alerts.yaml deploy/kubernetes/alerts/slo-alerts.yaml deploy/kubernetes/secrets/ deploy/kubernetes/argocd/
+          kubeconform -summary -strict -ignore-missing-schemas deploy/kubernetes/alerts/k8s-node-alerts.yaml deploy/kubernetes/alerts/slo-alerts.yaml deploy/kubernetes/secrets/ deploy/kubernetes/argocd/ deploy/kubernetes/network-policies/
 
       - name: Validate Docker Compose Configuration
         run: |

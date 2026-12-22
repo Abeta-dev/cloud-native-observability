@@ -83,12 +83,12 @@ To run the local observability stack and execute verification suites, install th
 | Tool | Minimum Version | Purpose |
 |---|---|---|
 | **Docker & Docker Compose** | Compose v2.20+ | Running local LGTM stack and demo workloads |
-| **Prometheus (`promtool`)** | v2.50+ | Unit testing Prometheus alerting and recording rules |
+| **Prometheus (`promtool`)** | v2.55+ | Unit testing Prometheus alerting and recording rules |
 | **Terraform** | v1.5+ | Infrastructure as Code linting, formatting, and validation |
 | **TFLint** | v0.51.1+ | Static analysis and best practice enforcement for Terraform |
 | **yamllint** | Python 3.10+ | YAML formatting and schema compliance |
 | **kubeconform** | v0.6.0+ | Strict Kubernetes schema validation for manifests and CRDs |
-| **amtool** (optional) | v0.27+ | Alertmanager configuration syntax and routing verification |
+| **amtool** (optional) | v0.28+ | Alertmanager configuration syntax and routing verification |
 
 ### Installing Tooling on macOS (Homebrew)
 ```bash

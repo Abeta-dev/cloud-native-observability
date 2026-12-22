@@ -60,8 +60,10 @@ tests:
 
   # ---------------------------------------------------------------------------
   # Test 3: FrontendAPIFiveXXSurge (> 2% 5xx ratio over 5m, >= 20 reqs/5m)
-  #         Also verifies idle (0/0), single-request 1/1 (100%), and low-volume
-  #         (< 20 reqs/5m) frontends do not false-page.
+  #         Also verifies idle (0/0), single-request 1/1 (100%), low-volume
+  #         (< 20 reqs/5m), just-below-floor (19 reqs/5m), healthy 2.0% boundary,
+  #         exact 20 reqs/5m floor, unlabeled counter double-count protection,
+  #         and for: 2m pending window (eval_time: 2m).
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -69,6 +71,29 @@ tests:
         values: '100+100x10'
       - series: 'rum_api_requests_total{service_name="frontend-web", status_class="5xx"}'
         values: '10+10x10'
+      # Unlabeled summary counter regression: 97x2xx + 3x5xx + 100 unlabeled/min
+      # True 5xx ratio = 3/100 = 3.0% (>2%); without {status_class!=""} denominator would be 200 -> 1.5% (miss!)
+      - series: 'rum_api_requests_total{service_name="frontend-unlabeled-guard"}'
+        values: '0+100x10'
+      - series: 'rum_api_requests_total{service_name="frontend-unlabeled-guard", status_class="2xx"}'
+        values: '0+97x10'
+      - series: 'rum_api_requests_total{service_name="frontend-unlabeled-guard", status_class="5xx"}'
+        values: '0+3x10'
+      # Exact volume-floor firing boundary: 3x2xx + 1x5xx per min => 20 reqs/5m (>= 20 floor), 25% ratio -> MUST fire
+      - series: 'rum_api_requests_total{service_name="frontend-floor-exact", status_class="2xx"}'
+        values: '0+3x10'
+      - series: 'rum_api_requests_total{service_name="frontend-floor-exact", status_class="5xx"}'
+        values: '0+1x10'
+      # Just-below-floor boundary: <= 19 reqs/5m (< 20 floor), >26% ratio -> must NOT fire
+      - series: 'rum_api_requests_total{service_name="frontend-below-floor", status_class="2xx"}'
+        values: '0 2 5 8 11 14 16 19 22 25 28'
+      - series: 'rum_api_requests_total{service_name="frontend-below-floor", status_class="5xx"}'
+        values: '0+1x10'
+      # Healthy high-volume boundary: 98x2xx + 2x5xx per min => 500 reqs/5m, exact 2.0% (not > 0.02) -> must NOT fire
+      - series: 'rum_api_requests_total{service_name="frontend-healthy-boundary", status_class="2xx"}'
+        values: '0+98x10'
+      - series: 'rum_api_requests_total{service_name="frontend-healthy-boundary", status_class="5xx"}'
+        values: '0+2x10'
       # Idle zero-traffic frontend must not produce divide-by-zero NaN or false-fire
       - series: 'rum_api_requests_total{service_name="frontend-idle", status_class="2xx"}'
         values: '0+0x10'
@@ -86,6 +111,9 @@ tests:
       - eval_time: 1m
         alertname: FrontendAPIFiveXXSurge
         exp_alerts: []
+      - eval_time: 2m
+        alertname: FrontendAPIFiveXXSurge
+        exp_alerts: []
       - eval_time: 3m
         alertname: FrontendAPIFiveXXSurge
         exp_alerts:
@@ -96,6 +124,20 @@ tests:
               summary: "High client-observed API 5xx ratio on frontend-web"
               description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+          - exp_labels:
+              severity: critical
+              service_name: frontend-unlabeled-guard
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-unlabeled-guard"
+              description: "Client-observed API 5xx error ratio for frontend-unlabeled-guard exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+          - exp_labels:
+              severity: critical
+              service_name: frontend-floor-exact
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-floor-exact"
+              description: "Client-observed API 5xx error ratio for frontend-floor-exact exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
       - eval_time: 6m
         alertname: FrontendAPIFiveXXSurge
         exp_alerts:
@@ -105,4 +147,18 @@ tests:
             exp_annotations:
               summary: "High client-observed API 5xx ratio on frontend-web"
               description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+          - exp_labels:
+              severity: critical
+              service_name: frontend-unlabeled-guard
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-unlabeled-guard"
+              description: "Client-observed API 5xx error ratio for frontend-unlabeled-guard exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+          - exp_labels:
+              severity: critical
+              service_name: frontend-floor-exact
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-floor-exact"
+              description: "Client-observed API 5xx error ratio for frontend-floor-exact exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"

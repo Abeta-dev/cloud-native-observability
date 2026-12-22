@@ -34,21 +34,23 @@ config:
           latency:
             threshold_ms: 500
 
-        # Rule C: Retain 100% of critical transactional endpoints (stable OTel SemConv url.path)
+        # Rule C: Retain 100% of critical transactional endpoints & sub-paths (stable OTel SemConv url.path)
         - name: retain-critical-routes
           type: string_attribute
           string_attribute:
             key: "url.path"
-            values: ["/api/v1/checkout", "/api/v1/payments"]
-            enabled_regex_matching: false
+            values: ["^/api/v1/checkout(/|$)", "^/api/v1/payments(/|$)"]
+            enabled_regex_matching: true
+            cache_max_size: 1024
 
-        # Rule C (legacy compatibility): Retain critical endpoints emitted by pre-v1.21 HTTP SDKs
+        # Rule C (legacy compatibility): Retain critical endpoints (incl. query strings) from pre-v1.21 HTTP SDKs
         - name: retain-critical-routes-legacy
           type: string_attribute
           string_attribute:
             key: "http.target"
-            values: ["/api/v1/checkout", "/api/v1/payments"]
-            enabled_regex_matching: false
+            values: ["^/api/v1/checkout([/?]|$)", "^/api/v1/payments([/?]|$)"]
+            enabled_regex_matching: true
+            cache_max_size: 1024
 
         # Rule D: Uniformly sample 5% baseline of healthy, routine background calls
         - name: sample-healthy-baseline
