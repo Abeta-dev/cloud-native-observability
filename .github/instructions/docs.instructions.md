@@ -9,10 +9,10 @@ These rules apply to all repository documentation, AI context manifests, skills,
 ## Synchronization & Version Lock-Step
 
 - Keep `llms.txt` and `docs/llms.txt` **byte-for-byte identical** (`cmp -s llms.txt docs/llms.txt`).
-- Do **not** bump the repository version unless explicitly preparing a release. Keep canonical version references (`v0.7.1`) synchronized across `CHANGELOG.md`, `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `Makefile`, `.github/copilot-instructions.md`, `.github/module-agents.json`, `llms.txt`, `docs/llms.txt`, `docs/index.html`, `docs/CODEGRAPH.md`, `docs/FLOWS.md`, `docs/VERSIONING.md`, and `skills/*/SKILL.md`.
+- Do **not** bump the repository version unless explicitly preparing a release. Keep canonical version references (`v0.7.2`) synchronized across `CHANGELOG.md`, `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `Makefile`, `.github/copilot-instructions.md`, `.github/module-agents.json`, `llms.txt`, `docs/llms.txt`, `docs/index.html`, `docs/CODEGRAPH.md`, `docs/FLOWS.md`, `docs/VERSIONING.md`, and `skills/*/SKILL.md`.
 - In `AGENTS.md` and `skills/*/SKILL.md`, avoid embedding unrelated third-party `vX.Y.Z` SemVer strings that conflict with `./scripts/check_version.sh` version-parity scanning.
 - Keep `SECURITY.md` aligned with the active minor release series (`0.7.x` marked `Active / Current`).
-- Maintain single-version consistency when referencing companion Abeta repositories (`go-libs v0.10.0`, `go-fintech-india v0.9.0`, `go-app-kit v0.10.0`, `cloud-native-observability v0.7.1`) across `docs/index.html`, `README.md`, `AGENTS.md`, `llms.txt`, and `docs/llms.txt`.
+- Maintain single-version consistency when referencing companion Abeta repositories (`go-libs v0.10.0`, `go-fintech-india v0.9.0`, `go-app-kit v0.10.0`, `cloud-native-observability v0.7.2`) across `docs/index.html`, `README.md`, `AGENTS.md`, `llms.txt`, and `docs/llms.txt`.
 
 ## Truthfulness, Grounding & Path Hygiene
 

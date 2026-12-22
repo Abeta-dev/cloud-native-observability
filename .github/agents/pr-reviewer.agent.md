@@ -40,7 +40,7 @@ Before evaluating any diff, ground yourself in this exact order:
 
 ### 4. Grafana, Helm, ArgoCD & Terraform IaC
 - All 9 Grafana dashboards under `deploy/docker-compose/grafana/dashboards/` are indexed in `docs/CODEGRAPH.md` and query only exported metrics in `scripts/check_version.sh`.
-- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.7.1`).
+- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.7.2`).
 - Terraform modules follow `terraform fmt` / `validate` / `tflint` hygiene with zero plaintext secrets; containers enforce `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, and `drop: ["ALL"]`.
 
 ### 5. Security, Workflows, Docs & `/impeccable`

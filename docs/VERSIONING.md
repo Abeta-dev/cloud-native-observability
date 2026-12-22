@@ -1,10 +1,10 @@
 # Versioning, Stability & Deprecation Policy (`cloud-native-observability`)
 
-`cloud-native-observability` (`v0.7.1`, `Go 1.26.0`) follows **Semantic Versioning 2.0.0 (`SemVer`)** across all observability contracts, Prometheus recording/alerting rules, OpenTelemetry Collector pipelines, ArgoCD GitOps manifests, Terraform modules, and the reference `demo-app` microservice.
+`cloud-native-observability` (`v0.7.2`, `Go 1.26.0`) follows **Semantic Versioning 2.0.0 (`SemVer`)** across all observability contracts, Prometheus recording/alerting rules, OpenTelemetry Collector pipelines, ArgoCD GitOps manifests, Terraform modules, and the reference `demo-app` microservice.
 
 ---
 
-## 1. Component Maturity & Stability Matrix (`v0.7.1`)
+## 1. Component Maturity & Stability Matrix (`v0.7.2`)
 
 | Layer / Component | Canonical Path | Maturity Tier | Stability Guarantee |
 | :--- | :--- | :--- | :--- |
@@ -13,7 +13,7 @@
 | **Alertmanager Routing & Inhibition Contract** | `deploy/kubernetes/alerts/alertmanager.yaml` | **Stable (`GA`)** | Single-source parity enforced against `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`. |
 | **OTel Collector Gateway & Spanmetrics** | `deploy/docker-compose/otel-collector/`, `deploy/kubernetes/helm/otel-collector/` | **Stable (`GA`)** | Exposes `traces_spanmetrics_calls_total` and `traces_spanmetrics_duration_milliseconds_bucket` on `:8889` with `memory_limiter` protection. |
 | **Loki TSDB `v13` Structured Metadata** | `deploy/docker-compose/loki/`, `deploy/kubernetes/helm/loki/` | **Stable (`GA`)** | Enforces low-cardinality stream labels (`service`, `level`, `environment`) and high-cardinality structured metadata (`trace_id`, `span_id`, `request_id`). |
-| **ArgoCD App-of-Apps GitOps Manifests** | `deploy/kubernetes/argocd/` | **Stable (`GA`)** | All `targetRevision` and raw value URLs are synchronized to `v0.7.1` and validated with `kubeconform` (`6` child applications including `observability-alerts`). |
+| **ArgoCD App-of-Apps GitOps Manifests** | `deploy/kubernetes/argocd/` | **Stable (`GA`)** | All `targetRevision` and raw value URLs are synchronized to `v0.7.2` and validated with `kubeconform` (`6` child applications including `observability-alerts`). |
 | **Single-Node Host-Loopback VPS Profile** | `deploy/docker-compose/docker-compose.single-node.yml`, `deploy/docker-compose/single-node/` | **Stable (`GA`)** | Multi-arch (`linux/arm64` & `linux/amd64`) `127.0.0.1` loopback LGTM + `node-exporter` profile (~2.06 GiB cap) with reverse-proxy `forward_auth` Grafana SSO (`docs/SINGLE_NODE_VPS_GUIDE.md`). |
 | **Runtime, DB Pool, Storage & Host Alert Pack** | `deploy/docker-compose/prometheus/alerts-infra-runtime.yml` | **Stable (`GA`)** | Volume-gated low-traffic SLO protection (`LowTrafficHighErrorBurst`) plus host, goroutine, DB pool, storage quota, and circuit-breaker alerts unit-tested via `promtool` (`alerts-infra-runtime-test.yaml`). |
 | **Compliance, Security & Serverless DB Pool Alert Pack** | `deploy/docker-compose/prometheus/alerts-compliance-security.yml` | **Stable (`GA`)** | Volume-gated auth-denied burst, bulk export anomaly, critical feature-flag kill-switch, impersonation session TTL, and low-`MaxConns` serverless `pgxpool` saturation/wait-starvation alerts unit-tested via `promtool` (`alerts-compliance-security-test.yaml`). |
@@ -38,7 +38,7 @@ To prevent breaking downstream consumers, dashboards, alert routers, or Go refer
 
 ## 3. Release Verification Checklist
 
-Every release tag (`v0.7.1`) must pass all automated repository truth gates before publication:
+Every release tag (`v0.7.2`) must pass all automated repository truth gates before publication:
 
 ```bash
 ./scripts/check_secrets.sh

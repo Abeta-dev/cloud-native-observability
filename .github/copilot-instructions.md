@@ -1,6 +1,6 @@
 # GitHub Copilot Instructions — `cloud-native-observability`
 
-Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.7.1`, Go `1.26.0`, OpenTelemetry + LGTM Stack, OTel Collector edge PII redaction, Single-Node Host-Loopback VPS profile, 9 Grafana dashboards, Google SRE Multi-Window Burn-Rate, Volume-Gated SLO & Compliance/Serverless DB Pool alerts, ArgoCD GitOps, Terraform IaC).
+Repository: `github.com/abeta-dev/cloud-native-observability` (`v0.7.2`, Go `1.26.0`, OpenTelemetry + LGTM Stack, OTel Collector edge PII redaction, Single-Node Host-Loopback VPS profile, 9 Grafana dashboards, Google SRE Multi-Window Burn-Rate, Volume-Gated SLO & Compliance/Serverless DB Pool alerts, ArgoCD GitOps, Terraform IaC).
 
 ## 1. Mandatory 6-Step Grounding Order
 
@@ -30,7 +30,7 @@ Before generating, modifying, or reviewing code, alerts, dashboards, Helm values
   - Keep `deploy/kubernetes/alerts/alertmanager.yaml` and `alertmanager.config` in `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` semantically identical.
   - Wire every `deploy/docker-compose/prometheus/alerts*.yml` file (`alerts.yml`, `alerts-rum.yml`, `alerts-outbox-cdc.yml`, `alerts-infra-runtime.yml`, `alerts-compliance-security.yml`) into both `deploy/docker-compose/prometheus/prometheus.yml` and `deploy/docker-compose/single-node/prometheus.yml` with matching read-only volume mounts in `docker-compose.yml` and `docker-compose.single-node.yml` (enforced by `./scripts/check_docs_guardrails.sh`), pair each with an `alerts*-test.yaml` Promtool test wired into `./scripts/test_alerts.sh`, preserve denominator `> 0` and minimum volume gates on HTTP resilience, compliance/security & low-traffic SLO alerts, and document every firing alert in `docs/RUNBOOKS.md`.
 - **Helm, ArgoCD, Terraform & Grafana Conventions**:
-  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` locked to the canonical release version (`v0.7.1`).
+  - Keep ArgoCD `targetRevision` and raw `valueFiles` URLs in `deploy/kubernetes/argocd/` locked to the canonical release version (`v0.7.2`).
   - Keep Helm overlays (`deploy/kubernetes/helm/`), `NetworkPolicy` manifests, and Terraform modules (`deploy/terraform/modules/{storage,kubernetes_stack,grafana_provisioning}`) valid under `kubeconform`, `terraform fmt -check -recursive`, `terraform validate`, and `tflint --recursive`, with zero plaintext secrets.
   - Index all 9 Grafana dashboards under `deploy/docker-compose/grafana/dashboards/*.json` in `docs/CODEGRAPH.md` and use only exported metrics verified by `./scripts/check_version.sh`.
 - **Docs, `llms.txt`, `/impeccable` & Security Hygiene**:
