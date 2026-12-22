@@ -79,7 +79,7 @@ tests:
         values: '0+97x10'
       - series: 'rum_api_requests_total{service_name="frontend-unlabeled-guard", status_class="5xx"}'
         values: '0+3x10'
-      # Exact volume-floor firing boundary: 3x2xx + 1x5xx per min => 20 reqs/5m (>= 20 floor), 25% ratio -> MUST fire
+      # Exact volume-floor firing boundary: 3x2xx + 1x5xx per min => crosses 20 reqs/5m at 5m, fires at 7m (for: 2m)
       - series: 'rum_api_requests_total{service_name="frontend-floor-exact", status_class="2xx"}'
         values: '0+3x10'
       - series: 'rum_api_requests_total{service_name="frontend-floor-exact", status_class="5xx"}'
@@ -131,14 +131,24 @@ tests:
               summary: "High client-observed API 5xx ratio on frontend-unlabeled-guard"
               description: "Client-observed API 5xx error ratio for frontend-unlabeled-guard exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+      - eval_time: 6m
+        alertname: FrontendAPIFiveXXSurge
+        exp_alerts:
           - exp_labels:
               severity: critical
-              service_name: frontend-floor-exact
+              service_name: frontend-web
             exp_annotations:
-              summary: "High client-observed API 5xx ratio on frontend-floor-exact"
-              description: "Client-observed API 5xx error ratio for frontend-floor-exact exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              summary: "High client-observed API 5xx ratio on frontend-web"
+              description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
-      - eval_time: 6m
+          - exp_labels:
+              severity: critical
+              service_name: frontend-unlabeled-guard
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-unlabeled-guard"
+              description: "Client-observed API 5xx error ratio for frontend-unlabeled-guard exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+      - eval_time: 7m
         alertname: FrontendAPIFiveXXSurge
         exp_alerts:
           - exp_labels:
