@@ -59,7 +59,9 @@ tests:
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendmainthreadfreezespike"
 
   # ---------------------------------------------------------------------------
-  # Test 3: FrontendAPIFiveXXSurge (> 2% 5xx ratio for 2m)
+  # Test 3: FrontendAPIFiveXXSurge (> 2% 5xx ratio over 5m, >= 20 reqs/5m)
+  #         Also verifies idle (0/0), single-request 1/1 (100%), and low-volume
+  #         (< 20 reqs/5m) frontends do not false-page.
   # ---------------------------------------------------------------------------
   - interval: 1m
     input_series:
@@ -72,6 +74,14 @@ tests:
         values: '0+0x10'
       - series: 'rum_api_requests_total{service_name="frontend-idle", status_class="5xx"}'
         values: '0+0x10'
+      # Single-request 1/1 (100% ratio, 1 req/min => 5 reqs/5m < 20 floor) must NOT page
+      - series: 'rum_api_requests_total{service_name="frontend-single-error", status_class="5xx"}'
+        values: '0+1x10'
+      # Low-volume frontend (2x2xx + 1x5xx per min => 15 reqs/5m < 20 floor, 33% ratio) must NOT page
+      - series: 'rum_api_requests_total{service_name="frontend-low-volume", status_class="2xx"}'
+        values: '0+2x10'
+      - series: 'rum_api_requests_total{service_name="frontend-low-volume", status_class="5xx"}'
+        values: '0+1x10'
     alert_rule_test:
       - eval_time: 1m
         alertname: FrontendAPIFiveXXSurge
@@ -84,5 +94,15 @@ tests:
               service_name: frontend-web
             exp_annotations:
               summary: "High client-observed API 5xx ratio on frontend-web"
-              description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) over the last 5 minutes."
+              description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
+              runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"
+      - eval_time: 6m
+        alertname: FrontendAPIFiveXXSurge
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service_name: frontend-web
+            exp_annotations:
+              summary: "High client-observed API 5xx ratio on frontend-web"
+              description: "Client-observed API 5xx error ratio for frontend-web exceeds 2% (0.02) with at least 20 requests over the last 5 minutes."
               runbook_url: "https://github.com/abeta-dev/cloud-native-observability/blob/main/docs/RUNBOOKS.md#frontendapifivexxsurge"

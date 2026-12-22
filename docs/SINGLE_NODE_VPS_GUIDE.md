@@ -13,13 +13,13 @@ Every service runs with `network_mode: host` and binds exclusively to `127.0.0.1
 
 | Service | Multi-Arch Image (`arm64` / `amd64`) | Loopback Binding (`127.0.0.1`) | Retention / Storage Cap | Hard Memory Cap |
 | :--- | :--- | :--- | :--- | :---: |
-| **OTel Collector** | `otel/opentelemetry-collector-contrib:0.98.0` | `:4317` (gRPC), `:4318` (HTTP), `:8888`, `:8889`, `:8890`, `:13133` | Pass-through (`memory_limiter` `192 MiB`, `transform/pii_redaction`) | `256 MiB` |
-| **Prometheus** | `prom/prometheus:v2.51.0` | `:9090` | `15d` / `2 GB` TSDB cap | `512 MiB` |
-| **Loki** | `grafana/loki:3.0.0` | `:3100` (HTTP), `:9096` (gRPC) | `14d` (`336h`) TSDB `v13` | `384 MiB` |
-| **Tempo** | `grafana/tempo:2.4.1` | `:3200` (HTTP), `:4320`/`:4321` (OTLP), `:9095` | `7d` (`168h`) local blocks | `384 MiB` |
-| **Alertmanager** | `prom/alertmanager:v0.27.0` | `:9093` (gossip disabled) | Persistent volume | `128 MiB` |
-| **Grafana** | `grafana/grafana:10.4.0` | `:3000` (subpath `/obs/`) | SQLite persistent volume | `384 MiB` |
-| **Node Exporter** | `prom/node-exporter:v1.8.2` | `:9100` (read-only host mounts) | Stateless | `64 MiB` |
+| **OTel Collector** | `otel/opentelemetry-collector-contrib:0.119.0` | `:4317` (gRPC), `:4318` (HTTP), `:8888`, `:8889`, `:8890`, `:13133` | Pass-through (`memory_limiter` `192 MiB`, `transform/pii_redaction`) | `256 MiB` |
+| **Prometheus** | `prom/prometheus:v2.55.1` | `:9090` | `15d` / `2 GB` TSDB cap | `512 MiB` |
+| **Loki** | `grafana/loki:3.4.2` | `:3100` (HTTP), `:9096` (gRPC) | `14d` (`336h`) TSDB `v13` | `384 MiB` |
+| **Tempo** | `grafana/tempo:2.7.2` | `:3200` (HTTP), `:4320`/`:4321` (OTLP), `:9095` | `7d` (`168h`) local blocks | `384 MiB` |
+| **Alertmanager** | `prom/alertmanager:v0.28.1` | `:9093` (gossip disabled) | Persistent volume | `128 MiB` |
+| **Grafana** | `grafana/grafana:11.6.16` | `:3000` (subpath `/obs/`) | SQLite persistent volume | `384 MiB` |
+| **Node Exporter** | `prom/node-exporter:v1.9.1` | `:9100` (read-only host mounts) | Stateless | `64 MiB` |
 | **Total** | **7 Services** | **100% Loopback-Only** | **Bounded Local Disk** | **`2,112 MiB` (~2.06 GiB)** |
 
 ### Port Separation Under `network_mode: host`

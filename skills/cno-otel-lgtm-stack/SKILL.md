@@ -29,6 +29,7 @@ Key configuration paths:
   - `prometheus/spanmetrics` (`0.0.0.0:8889` with `namespace: traces_spanmetrics`) for trace-derived spanmetrics (`metrics/spanmetrics` pipeline)
   - `prometheus/app` (`0.0.0.0:8890` with NO `namespace:` prefix) for OTLP-pushed application metrics (`metrics/app` pipeline), preserving canonical metric names
   - `otlphttp/loki` (`http://loki:3100/otlp` in Compose; `http://loki-gateway.logging.svc.cluster.local/otlp` in Kubernetes) for structured logs
+  - Note: Escape OTTL capture-group backreferences as `$${1}` in collector YAML configs for strict confmap resolution (`0.119.0+`).
 
 ## 2. Loki TSDB `v13` & High-Cardinality Guardrails (`deploy/docker-compose/loki/loki-config.yml`)
 

@@ -21,7 +21,7 @@ When embedding this observability stack into a downstream repository's `docker-c
 ```yaml
 services:
   prometheus:
-    image: prom/prometheus:v2.51.0
+    image: prom/prometheus:v2.55.1
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -35,26 +35,26 @@ services:
       - "--web.enable-lifecycle"
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.98.0
+    image: otel/opentelemetry-collector-contrib:0.119.0
     volumes:
       # Includes memory_limiter, transform/pii_redaction, spanmetrics, and servicegraph
       - ./otel-collector/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
 
   loki:
-    image: grafana/loki:3.0.0
+    image: grafana/loki:3.4.2
     volumes:
       - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
     command: -config.file=/etc/loki/local-config.yaml
 
   tempo:
-    image: grafana/tempo:2.4.1
+    image: grafana/tempo:2.7.2
     volumes:
       - ./tempo/tempo-config.yml:/etc/tempo.yaml:ro
     command: ["-config.file=/etc/tempo.yaml"]
 
   grafana:
-    image: grafana/grafana:10.4.0
+    image: grafana/grafana:11.6.16
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro

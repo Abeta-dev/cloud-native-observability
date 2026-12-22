@@ -76,8 +76,16 @@ working_in_cluster_tail_based:
             latency:
               threshold_ms: 500
 
-          # Rule C: Keep 100% of critical transactional business routes
+          # Rule C: Keep 100% of critical transactional business routes (stable OTel SemConv url.path)
           - name: retain-critical-routes
+            type: string_attribute
+            string_attribute:
+              key: "url.path"
+              values: ["/api/v1/checkout", "/api/v1/payments"]
+              enabled_regex_matching: false
+
+          # Rule C (legacy compatibility): Keep critical routes emitted by pre-v1.21 HTTP SDKs
+          - name: retain-critical-routes-legacy
             type: string_attribute
             string_attribute:
               key: "http.target"

@@ -27,7 +27,7 @@ flowchart TD
 
     subgraph "Operations & Unified Visualization"
         AlertMgr["Alertmanager Cluster\n(PagerDuty / Slack Routing)"]
-        Grafana["Grafana 10.4+ Unified UI\n(Trace-Log-Metric Correlations)"]
+        Grafana["Grafana 11.6+ Unified UI\n(Trace-Log-Metric Correlations)"]
     end
 
     App1 -->|OTLP Spans & Logs| OTelCol

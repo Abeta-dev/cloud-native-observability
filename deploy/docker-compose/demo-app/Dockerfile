@@ -1,9 +1,9 @@
-FROM golang:1.26-alpine AS builder
+FROM golang:1.26-alpine3.23 AS builder
 WORKDIR /app
 COPY go.mod main.go ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o demo-app main.go
 
-FROM alpine:3.19.1
+FROM alpine:3.23.8
 RUN apk --no-cache add ca-certificates curl
 WORKDIR /root/
 COPY --from=builder /app/demo-app .

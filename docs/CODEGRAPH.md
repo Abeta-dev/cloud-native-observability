@@ -59,7 +59,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 | **Kubernetes SLO Alerts** | `deploy/kubernetes/alerts/slo-alerts.yaml` | 5 recording rules (`job:http_requests:error_rate_{5m,30m,1h,6h,3d}`) + `14.4x` (5m/1h), `6.0x` (30m/6h), `1.0x` (6h/3d) |
 | **Terraform Grafana Alerts** | `deploy/terraform/modules/grafana_provisioning/alerts.tf` | Must match Canonical SLI AST (`./scripts/check_version.sh`) |
 | **Alertmanager Config** | `deploy/kubernetes/alerts/alertmanager.yaml` | Semantically identical to `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml` |
-| **Frontend RUM Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-rum.yml` & `alerts-rum-test.yaml` | `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, `FrontendAPIFiveXXSurge` (`docs/FRONTEND_RUM_TELEMETRY.md`) |
+| **Frontend RUM Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-rum.yml` & `alerts-rum-test.yaml` | `FrontendUnhandledErrorBurst`, `FrontendMainThreadFreezeSpike`, `FrontendAPIFiveXXSurge` (`>= 20` req/5m volume floor; `docs/FRONTEND_RUM_TELEMETRY.md`) |
 | **Outbox & CDC Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-outbox-cdc.yml` & `alerts-outbox-cdc-test.yaml` | `TransactionalOutboxBacklogHigh`, `TransactionalOutboxDeadLetterSpike`, `CDCReplicationLagHigh` (`docs/OUTBOX_CDC_OBSERVABILITY.md`) |
 | **Runtime, DB Pool, Storage & Host Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-infra-runtime.yml` & `alerts-infra-runtime-test.yaml` | Volume-gated recording rules (`job:http_requests:{volume_5m,errors_5m,error_ratio_5m}`) + `LowTrafficHighErrorBurst`, `HostCPUUsageHigh`, `HostMemoryUsageHigh`, `HostDiskUsageWarning`, `HostDiskUsageCritical`, `HostDiskWillFillIn14d`, `GoGoroutineLeak`, `DBConnectionPoolSaturation`, `DBStorageQuotaWarning`, `DBStorageQuotaCritical`, `CircuitBreakerOpen` |
 | **Compliance, Security & Serverless DB Pool Alerts & Tests** | `deploy/docker-compose/prometheus/alerts-compliance-security.yml` & `alerts-compliance-security-test.yaml` | `HighAuthDeniedBurst`, `AnomalousBulkExportBurst`, `FeatureFlagKillSwitchActive`, `LongRunningImpersonationSession`, `ServerlessDBPoolSaturationHigh`, `ServerlessDBPoolWaitLatencyHigh` |
@@ -86,6 +86,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 ## 5. GitOps (ArgoCD) & Terraform IaC Index
 
 - **Single-Node VPS Profile**: `deploy/docker-compose/docker-compose.single-node.yml` + loopback configs (`deploy/docker-compose/single-node/{otel-collector-config.yml,prometheus.yml,loki-config.yml,tempo-config.yml,datasources.yml}`), documented in `docs/SINGLE_NODE_VPS_GUIDE.md` & `docs/adr/0004-single-node-host-loopback-lgtm.md`
+- **OTel Collector Helm Profile**: `deploy/kubernetes/helm/otel-collector/values.yaml` (`podMonitor` & `serviceMonitor` scraping `:8888`, `:8889`, and `:8890`) + `values-sampling-tail.yaml` (stable OTel SemConv `url.path` with `http.target` fallback)
 - **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.1`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
   - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`

@@ -43,7 +43,7 @@ Ready-to-use Helm value overlays are provided in the collector Helm directory:
 
 ### Option A: Tail-Based Multi-Rule Sampling (Recommended)
 
-Keeps 100% of HTTP 5xx / gRPC errors, 100% of calls exceeding 500ms, 100% of critical transactional routes (`/api/v1/checkout`, `/api/v1/payments`), and a 5% baseline of routine traffic.
+Keeps 100% of HTTP 5xx / gRPC errors, 100% of calls exceeding 500ms, 100% of critical transactional routes (`/api/v1/checkout`, `/api/v1/payments`) matched via stable OTel HTTP semantic convention `url.path` (with a legacy `http.target` fallback policy for pre-v1.21 SDKs), and a 5% baseline of routine traffic.
 
 ```bash
 helm upgrade --install otel-collector open-telemetry/opentelemetry-collector \

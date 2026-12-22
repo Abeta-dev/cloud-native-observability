@@ -61,11 +61,11 @@ jobs:
 
       - name: Install promtool and amtool
         run: |
-          PROM_VERSION="2.51.0"
+          PROM_VERSION="2.55.1"
           curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz" | tar -xz -C /tmp
           echo "/tmp/prometheus-${PROM_VERSION}.linux-amd64" >> $GITHUB_PATH
 
-          AM_VERSION="0.27.0"
+          AM_VERSION="0.28.1"
           curl -fsSL "https://github.com/prometheus/alertmanager/releases/download/v${AM_VERSION}/alertmanager-${AM_VERSION}.linux-amd64.tar.gz" | tar -xz -C /tmp
           echo "/tmp/alertmanager-${AM_VERSION}.linux-amd64" >> $GITHUB_PATH
 

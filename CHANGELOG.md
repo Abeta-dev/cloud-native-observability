@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- alerts: Added a minimum 5-minute request volume floor (`and sum(increase(rum_api_requests_total[5m])) by (service_name) >= 20`) to `FrontendAPIFiveXXSurge` in `deploy/docker-compose/prometheus/alerts-rum.yml` to prevent low-traffic `1/1 = 100%` critical false pages, expanded Promtool regression tests in `deploy/docker-compose/prometheus/alerts-rum-test.yaml`, and synchronized `docs/RUNBOOKS.md`, `docs/FRONTEND_RUM_TELEMETRY.md`, and `README.md`.
+- kubernetes: Enabled `ports.metrics` (`:8888`) and wired both `podMonitor` (rendered in default `mode: "daemonset"`) and `serviceMonitor` (rendered in `mode: "deployment"` / `"statefulset"`) in `deploy/kubernetes/helm/otel-collector/values.yaml` to scrape collector self-telemetry (`:8888`), trace-derived `spanmetrics` (`:8889`), and unprefixed OTLP application metrics (`:8890`) for full Docker Compose parity; added port `8888` to `deploy/kubernetes/network-policies/observability-netpol.yaml`.
+- otel: Migrated critical-route tail sampling in `deploy/kubernetes/helm/otel-collector/values-sampling-tail.yaml` and `deploy/kubernetes/helm/otel-collector/sampling-strategies.yaml` to stable OTel HTTP semantic convention `url.path` (retaining a companion `retain-critical-routes-legacy` `http.target` fallback policy for pre-v1.21 SDKs), and escaped OTTL regex capture-group backreferences (`${1}` -> `$${1}`) across all three OTel Collector configs for strict confmap compatibility (`>= 0.110`).
+
+### Changed
+- containers: Replaced EOL `alpine:3.19.1` in `deploy/docker-compose/demo-app/Dockerfile` with supported `alpine:3.23.8` and pinned builder to `golang:1.26-alpine3.23`; upgraded multi-arch (`linux/amd64` + `linux/arm64`) stack images across `deploy/docker-compose/docker-compose.yml`, `deploy/docker-compose/docker-compose.single-node.yml`, `deploy/kubernetes/helm/otel-collector/values.yaml`, CI workflows, and documentation to `prom/prometheus:v2.55.1`, `prom/alertmanager:v0.28.1`, `prom/node-exporter:v1.9.1`, `grafana/loki:3.4.2`, `grafana/tempo:2.7.2`, `grafana/grafana:11.6.16`, `otel/opentelemetry-collector-contrib:0.119.0`, and `curlimages/curl:8.13.0`.
+
 ## [0.7.1] - 2026-12-21
 
 Hardening patch release eliminating 2x PromQL denominator double-counting (`{status!=""}`) across Canonical SLI, Compose, Kubernetes, Terraform, and dashboards, isolating OTel Collector `spanmetrics` (`:8889`) from unprefixed OTLP app metrics (`:8890`), fixing alert cardinality/denominator/inhibition edge cases, eliminating `demo-app` histogram double-accumulation and data races (`100.0%` coverage), hardening Grafana dashboard expressions, and enforcing fail-closed Module Code-Owner Agent PR governance — synchronized to `v0.7.1` across docs, skills, ArgoCD manifests, and portal metadata.

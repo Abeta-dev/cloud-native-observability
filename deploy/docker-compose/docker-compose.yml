@@ -1,7 +1,7 @@
 services:
   # 1. Prometheus - Metrics Scrape & Storage Engine
   prometheus:
-    image: prom/prometheus:v2.51.0
+    image: prom/prometheus:v2.55.1
     container_name: cno-prometheus
     ports:
       - "9090:9090"
@@ -27,10 +27,10 @@ services:
       - cno-network
 
   # 2. Loki - Centralized Log Aggregator
-  # Note: Upstream grafana/loki:3.0.0 is a distroless container without shell/wget/curl;
+  # Note: Upstream grafana/loki:3.4.2 is a distroless container without shell/wget/curl;
   # readiness is verified externally against http://localhost:3100/ready by scripts/smoke_test.sh.
   loki:
-    image: grafana/loki:3.0.0
+    image: grafana/loki:3.4.2
     container_name: cno-loki
     ports:
       - "3100:3100"
@@ -42,10 +42,10 @@ services:
       - cno-network
 
   # 3. Tempo - Distributed Tracing Backend
-  # Note: Upstream grafana/tempo:2.4.1 is a distroless container without shell/wget/curl;
+  # Note: Upstream grafana/tempo:2.7.2 is a distroless container without shell/wget/curl;
   # readiness is verified externally against http://localhost:3200/ready by scripts/smoke_test.sh.
   tempo:
-    image: grafana/tempo:2.4.1
+    image: grafana/tempo:2.7.2
     container_name: cno-tempo
     ports:
       - "3200:3200" # Tempo HTTP
@@ -58,10 +58,10 @@ services:
       - cno-network
 
   # 4. OpenTelemetry Collector - Unified Telemetry Gateway
-  # Note: Upstream otel/opentelemetry-collector-contrib:0.98.0 is a distroless scratch image
+  # Note: Upstream otel/opentelemetry-collector-contrib:0.119.0 is a distroless scratch image
   # without shell/wget/curl; readiness is verified externally against :13133 by scripts/smoke_test.sh.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.98.0
+    image: otel/opentelemetry-collector-contrib:0.119.0
     container_name: cno-otel-collector
     ports:
       - "4318:4318" # OTLP HTTP receiver
@@ -85,7 +85,7 @@ services:
 
   # 5. Grafana - Single Pane of Glass Visualization & Correlation
   grafana:
-    image: grafana/grafana:10.4.0
+    image: grafana/grafana:11.6.16
     container_name: cno-grafana
     ports:
       - "3000:3000"
@@ -118,7 +118,7 @@ services:
 
   # 6. Alertmanager - Alert Routing, Deduplication & Notification Engine
   alertmanager:
-    image: prom/alertmanager:v0.27.0
+    image: prom/alertmanager:v0.28.1
     container_name: cno-alertmanager
     ports:
       - "9093:9093"
@@ -164,7 +164,7 @@ services:
 
   # 8. Synthetic Traffic Generator - Real-time Data Simulator
   traffic-generator:
-    image: curlimages/curl:8.6.0
+    image: curlimages/curl:8.13.0
     container_name: cno-traffic-generator
     volumes:
       - ./traffic-generator/traffic.sh:/traffic.sh:ro

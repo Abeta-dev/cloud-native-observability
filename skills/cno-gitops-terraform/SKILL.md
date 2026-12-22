@@ -18,7 +18,7 @@ Key paths:
 
 - **Base Helm Values (`deploy/kubernetes/helm/`)**:
   - `deploy/kubernetes/helm/kube-prometheus-stack/values-base.yaml`: Prometheus, Alertmanager, and Grafana base configuration.
-  - `deploy/kubernetes/helm/otel-collector/values.yaml`: DaemonSet OTel Collector with `memory_limiter`, `k8sattributes`, `spanmetrics`, `servicegraph`, Tempo trace export, and Loki OTLP log export.
+  - `deploy/kubernetes/helm/otel-collector/values.yaml`: DaemonSet OTel Collector with `memory_limiter`, `k8sattributes`, `transform/pii_redaction`, `spanmetrics`, `servicegraph`, Tempo trace export, Loki OTLP log export, and `podMonitor`/`serviceMonitor` scraping `:8888`, `:8889`, and `:8890` (paired with `values-sampling-tail.yaml` using stable OTel SemConv `url.path` and `http.target` fallback).
   - `deploy/kubernetes/helm/loki/values.yaml`: Scalable TSDB `v13` log storage configuration.
   - `deploy/kubernetes/helm/tempo/values.yaml`: Distributed Tempo tracing configuration.
 - **Cloud Provider Overlays (`deploy/kubernetes/examples/overlays/`)**:
