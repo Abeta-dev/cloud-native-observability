@@ -7,7 +7,9 @@ metadata:
     tier: observability
     component: network-policies
   annotations:
-    argocd.argoproj.io/sync-wave: "1"
+    # Wave 2: the policies target the opentelemetry namespace, which the
+    # wave-1 opentelemetry-collector app creates.
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   project: default
   source:
@@ -21,3 +23,5 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -1,5 +1,8 @@
 # Every published port binds to 127.0.0.1 by default. Set CNO_BIND_ADDR=0.0.0.0
-# only on a trusted network, and set GF_ADMIN_PASSWORD first.
+# only on a trusted network, and set GF_ADMIN_PASSWORD and
+# GF_AUTH_ANONYMOUS_ENABLED=false first: Prometheus, Loki, Tempo, Alertmanager
+# and the collector have no authentication. Run via the root compose.yaml
+# (`make up`) so ./.env is read; this file alone ignores it.
 services:
   # 1. Prometheus - Metrics Scrape & Storage Engine
   prometheus:
@@ -42,7 +45,9 @@ services:
       - "${CNO_BIND_ADDR:-127.0.0.1}:3100:3100"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
-      - loki-data:/tmp/loki
+      # The image runs as uid 10001 and only /loki is owned by it; a volume at
+      # any other path starts root-owned and Loki crash-loops on mkdir.
+      - loki-data:/loki
     command: -config.file=/etc/loki/local-config.yaml
     restart: unless-stopped
     networks:
@@ -106,6 +111,7 @@ services:
       - GF_AUTH_ANONYMOUS_ENABLED=${GF_AUTH_ANONYMOUS_ENABLED:-true}
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
@@ -137,6 +143,7 @@ services:
     volumes:
       - ../kubernetes/alerts/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
       - ./alertmanager/secrets:/etc/alertmanager/secrets/alertmanager-secrets:ro
+      - alertmanager-data:/alertmanager
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"
@@ -202,3 +209,4 @@ volumes:
   loki-data:
   tempo-data:
   grafana-data:
+  alertmanager-data:

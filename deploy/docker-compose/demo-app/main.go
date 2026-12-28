@@ -73,10 +73,10 @@ var (
 	exitFunc       = os.Exit
 )
 
-// serveWithTimeouts is http.ListenAndServe with read, write and idle limits so
+// newHTTPServer builds the demo-app server with read, write and idle limits so
 // a slow client cannot hold a connection open forever.
-func serveWithTimeouts(addr string, handler http.Handler) error {
-	srv := &http.Server{
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
 		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -84,7 +84,11 @@ func serveWithTimeouts(addr string, handler http.Handler) error {
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	return srv.ListenAndServe()
+}
+
+// serveWithTimeouts is http.ListenAndServe on a newHTTPServer.
+func serveWithTimeouts(addr string, handler http.Handler) error {
+	return newHTTPServer(addr, handler).ListenAndServe()
 }
 
 func newCircuitBreaker() *CircuitBreaker {

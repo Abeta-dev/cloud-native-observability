@@ -32,6 +32,10 @@ cleanup() {
     docker compose -f "${COMPOSE_FILE}" logs --tail=40 prometheus || true
     echo "--- Recent otel-collector logs ---"
     docker compose -f "${COMPOSE_FILE}" logs --tail=40 otel-collector || true
+    echo "--- Recent loki logs ---"
+    docker compose -f "${COMPOSE_FILE}" logs --tail=40 loki || true
+    echo "--- Recent tempo logs ---"
+    docker compose -f "${COMPOSE_FILE}" logs --tail=40 tempo || true
   fi
   echo "🧹 [Smoke Test] Tearing down Docker Compose stack..."
   docker compose -f "${COMPOSE_FILE}" down -v --remove-orphans || true
@@ -182,6 +186,16 @@ query_prometheus_assert 'up{job="otel-collector"} == 1' 'OTel Collector spanmetr
 # 8. Assert OTel Collector unprefixed OTLP app metrics (:8890) is UP
 query_prometheus_assert 'up{job="otel-collector-app-metrics"} == 1' 'OTel Collector OTLP app metrics (:8890) target is UP (up{job="otel-collector-app-metrics"} == 1)'
 
+# 9. Assert Loki is UP. Loki has no in-container healthcheck (distroless), so a
+#    crash-looping Loki would otherwise go unnoticed by this script.
+query_prometheus_assert 'up{job="loki"} == 1' 'Loki target is UP (up{job="loki"} == 1)'
+
+# 10. Assert Tempo is UP (also distroless, no in-container healthcheck).
+query_prometheus_assert 'up{job="tempo"} == 1' 'Tempo target is UP (up{job="tempo"} == 1)'
+
+# 11. Assert Alertmanager is UP with its persistent /alertmanager volume.
+query_prometheus_assert 'up{job="alertmanager"} == 1' 'Alertmanager target is UP (up{job="alertmanager"} == 1)'
+
 echo "=============================================================================="
-echo "🎯 All 8 Prometheus telemetry assertions verified successfully!"
+echo "🎯 All 11 Prometheus telemetry assertions verified successfully!"
 echo "=============================================================================="

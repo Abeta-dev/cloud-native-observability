@@ -7,6 +7,10 @@
 # - Internal metrics scrape & backend ports (8888 collector self-telemetry,
 #   8889 spanmetrics, 8890 OTLP app metrics, 9090 Prometheus, 9093 Alertmanager,
 #   3100 Loki, 3200 Tempo) are restricted strictly to observability namespaces.
+# - Control-plane and host-network endpoints are not pods, so namespace
+#   selectors never match them. They get port-only rules: kube-apiserver ->
+#   Prometheus Operator admission webhook (10250 ingress), and Prometheus ->
+#   kube-apiserver (443/6443), kubelet (10250) and node-exporter (9100) egress.
 # ==============================================================================
 
 apiVersion: networking.k8s.io/v1
@@ -62,6 +66,12 @@ spec:
           port: 9090
         - protocol: TCP
           port: 9093
+    # kube-apiserver calls the Prometheus Operator validating/mutating admission
+    # webhooks (PrometheusRule, e.g. observability-alerts) on 10250. The API
+    # server is not a pod, so no pod/namespace selector can match it.
+    - ports:
+        - protocol: TCP
+          port: 10250
   egress:
     # Allow DNS resolution via kube-dns / CoreDNS
     - ports:
@@ -76,6 +86,16 @@ spec:
     - ports:
         - protocol: TCP
           port: 443
+    # Host-network and control-plane scrape/API targets that namespaceSelector
+    # cannot match: kube-apiserver (6443), kubelet/cAdvisor (10250) and
+    # host-network node-exporter (9100).
+    - ports:
+        - protocol: TCP
+          port: 6443
+        - protocol: TCP
+          port: 10250
+        - protocol: TCP
+          port: 9100
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -139,6 +159,14 @@ spec:
           port: 4317
         - protocol: TCP
           port: 4318
+        # loki-gateway (otel-collector values: http://loki-gateway.logging.svc/otlp):
+        # Service port 80 targets the nginx pod's containerPort 8080, and
+        # NetworkPolicy matches the pod port after DNAT. 80 is kept for CNIs
+        # that evaluate the Service port.
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 80
     # Allow Kubernetes API access for k8sattributes metadata enrichment
     - ports:
         - protocol: TCP
