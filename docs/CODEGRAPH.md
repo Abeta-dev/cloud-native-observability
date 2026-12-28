@@ -89,7 +89,7 @@ Zero external third-party imports (`100%` Go standard library; verified by `./sc
 - **OTel Collector Helm Profile**: `deploy/kubernetes/helm/otel-collector/values.yaml` (`service.telemetry.metrics.readers`, disabled unused chart default `metrics` pipeline & legacy Jaeger/Zipkin ports, `podMonitor` & `serviceMonitor` with `extraLabels: { release: kube-prometheus-stack }` scraping `:8888`, `:8889`, and `:8890`) + `values-sampling-tail.yaml` (anchored prefix regex + `cache_max_size: 1024` on stable OTel SemConv `url.path` with query-safe `http.target` fallback) + `deploy/kubernetes/network-policies/observability-netpol.yaml` (`monitoring` & `opentelemetry` namespace isolation)
 - **ArgoCD Root App**: `deploy/kubernetes/argocd/app-of-apps.yaml` (`targetRevision: v0.7.2`)
 - **ArgoCD Child Apps (`deploy/kubernetes/argocd/apps/`)**:
-  - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `secrets.yaml`
+  - `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `network-policies.yaml`, `secrets.yaml` (ignores `/data` drift after bootstrap)
 - **Terraform Root & Modules (`deploy/terraform/`)**:
   - Root entrypoint: `deploy/terraform/main.tf`
   - `deploy/terraform/modules/storage/main.tf`

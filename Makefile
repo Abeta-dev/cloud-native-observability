@@ -11,7 +11,7 @@ up: ## Start the complete local LGTM + OTel platform
 	docker compose -f $(COMPOSE_FILE) up -d --build
 	@echo "=========================================================================="
 	@echo "Observability Stack Active:"
-	@echo "  - Grafana (UI):        http://localhost:3000 (admin/admin)"
+	@echo "  - Grafana (UI):        http://localhost:3000 (admin, password from GF_ADMIN_PASSWORD, default admin)"
 	@echo "  - Prometheus (Metrics): http://localhost:9090"
 	@echo "  - Tempo (Tracing):      http://localhost:3200"
 	@echo "  - Loki (Logs):          http://localhost:3100"

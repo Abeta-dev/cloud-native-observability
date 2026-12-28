@@ -27,7 +27,7 @@ Key paths:
 
 ## 2. ArgoCD GitOps App-of-Apps (`deploy/kubernetes/argocd/`)
 
-- `deploy/kubernetes/argocd/app-of-apps.yaml` bootstraps child `Application` manifests in `deploy/kubernetes/argocd/apps/` (`secrets.yaml`, `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`) ordered by `argocd.argoproj.io/sync-wave`.
+- `deploy/kubernetes/argocd/app-of-apps.yaml` bootstraps child `Application` manifests in `deploy/kubernetes/argocd/apps/` (`secrets.yaml`, `kube-prometheus-stack.yaml`, `loki-stack.yaml`, `tempo-stack.yaml`, `otel-collector.yaml`, `observability-alerts.yaml`, `network-policies.yaml`) ordered by `argocd.argoproj.io/sync-wave`.
 - Every `targetRevision` and raw GitHub `valueFiles` URL in `deploy/kubernetes/argocd/` must match the canonical release version (`v0.7.2`), enforced by `./scripts/check_version.sh`.
 
 ## 3. Terraform Observability-as-Code (`deploy/terraform/`)

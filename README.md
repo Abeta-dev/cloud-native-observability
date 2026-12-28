@@ -86,13 +86,15 @@ make up
 
 | Service | Port | Description | Credentials |
 |---|:---:|---|---|
-| **Grafana** | [`http://localhost:3000`](http://localhost:3000) | Unified visualization UI with pre-provisioned dashboards | Anonymous (Admin) / `admin:admin` |
+| **Grafana** | [`http://localhost:3000`](http://localhost:3000) | Unified visualization UI with pre-provisioned dashboards | Anonymous (Viewer) / `admin` with `GF_ADMIN_PASSWORD` (default `admin`) |
 | **Prometheus** | [`http://localhost:9090`](http://localhost:9090) | Time-series metrics engine & PromQL console | None |
 | **Tempo** | [`http://localhost:3200`](http://localhost:3200) | Distributed trace search and retrieval | None |
 | **Loki** | [`http://localhost:3100`](http://localhost:3100) | Log stream query endpoint | None |
 | **Alertmanager** | [`http://localhost:9093`](http://localhost:9093) | Alert routing, silencing, and notification dispatcher | None |
 | **Demo App** | [`http://localhost:8080`](http://localhost:8080) | Reference microservice emitting RED metrics, spans, and structured logs | None |
 | **OTel Collector** | `localhost:4317` (gRPC) / `localhost:4318` (HTTP) | OTLP telemetry ingestion gateway | None |
+
+Every port binds to `127.0.0.1` by default. To reach the stack from another machine, set `GF_ADMIN_PASSWORD` and then `CNO_BIND_ADDR=0.0.0.0` (for example in a `.env` file next to `compose.yaml`). Data lives in named volumes and survives restarts; `make down` removes it. Prometheus keeps `PROMETHEUS_RETENTION` (default `7d`).
 
 ### Synthetic Traffic Generation
 The sandbox automatically runs a continuous traffic generator targeting `demo-app` to populate Prometheus metrics, Loki logs, and Tempo traces upon `make up`. You can also trigger additional bursts manually:
@@ -254,6 +256,9 @@ ArgoCD automatically reconciles and manages:
 - `tempo-distributed` (Sync-Wave `0`: Scalable trace storage with S3/GCS)
 - `opentelemetry-collector` (Sync-Wave `1`: DaemonSet with `k8sattributes` processor)
 - `observability-alerts` (Sync-Wave `1`: Google SRE multi-window burn-rate & Kubernetes node `PrometheusRule` CRDs)
+- `observability-network-policies` (Sync-Wave `1`: `monitoring` & `opentelemetry` `NetworkPolicy` isolation)
+
+`observability-secrets` creates development credentials once and then ignores their values, so rotate the Grafana admin password (or replace both secrets through Sealed Secrets or External Secrets) right after the first sync; ArgoCD will not reset it.
 
 Cloud provider overlay templates are available in [`deploy/kubernetes/examples/overlays/`](deploy/kubernetes/examples/overlays/) for AWS EKS (`values-eks.yaml` with gp3 & IRSA) and GCP GKE (`values-gke.yaml` with Workload Identity).
 

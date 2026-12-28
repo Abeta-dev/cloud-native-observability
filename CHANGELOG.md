@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- compose: Every published port in `deploy/docker-compose/docker-compose.yml` now binds to `127.0.0.1` (override with `CNO_BIND_ADDR`), so the unauthenticated Prometheus lifecycle API, Loki, Tempo, Alertmanager and the collector are no longer reachable from the network by default.
+- compose: Anonymous Grafana visitors get `Viewer` instead of `Admin`, and the admin password comes from `GF_ADMIN_PASSWORD` (default `admin` for loopback-only use).
+- argocd: `observability-secrets` sets `ignoreDifferences` on Secret `/data` with `RespectIgnoreDifferences=true`, so a rotated Grafana password or an External Secrets value is no longer reset to the committed development default by self-heal.
+
+### Fixed
+- compose: Host port `4317` now goes to the OTel Collector instead of Tempo, so OTLP gRPC traffic gets the same `memory_limiter`, PII redaction and `spanmetrics` as OTLP HTTP. Tempo's OTLP receiver stays internal.
+- compose: Prometheus, Loki, Tempo and Grafana keep data in named volumes, and Prometheus retention is bounded by `PROMETHEUS_RETENTION` (default `7d`).
+- kubernetes: `deploy/kubernetes/helm/loki/values.yaml` enables compactor retention, so `retention_period: 30d` actually deletes old chunks.
+- kubernetes: New ArgoCD child app `deploy/kubernetes/argocd/apps/network-policies.yaml` syncs `deploy/kubernetes/network-policies/`, which the app-of-apps never applied before.
+- demo-app: The HTTP server sets read-header, read, write and idle timeouts.
+
 ## [0.7.2] - 2026-12-22
 
 Hardening patch release adding a 5-minute request volume floor (`>= 20` req/5m) and `{status_class!=""}` double-counting guard to `FrontendAPIFiveXXSurge`, wiring Kubernetes OTel Collector `podMonitor`/`serviceMonitor` metrics scraping (`:8888`/`:8889`/`:8890`) with tightened `monitoring`/`opentelemetry` `NetworkPolicy` isolation, migrating tail sampling to anchored RE2 prefix regexes on stable OTel SemConv `url.path` and modern `service.telemetry.metrics.readers` (`>= 0.110` confmap-safe), running `demo-app` as non-root on `alpine:3.23.8` (`golang:1.26.0-alpine3.23`), and upgrading multi-arch LGTM + OTel container images — synchronized to `v0.7.2` across docs, skills, ArgoCD manifests, and portal metadata.

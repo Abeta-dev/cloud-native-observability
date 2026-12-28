@@ -20,6 +20,12 @@ loki:
         index:
           prefix: loki_index_
           period: 24h
+  # retention_period only deletes data when the compactor has retention on.
+  compactor:
+    retention_enabled: true
+    retention_delete_delay: 2h
+    compaction_interval: 10m
+    shared_store: s3
   limits_config:
     retention_period: 30d
     enforce_metric_name: false

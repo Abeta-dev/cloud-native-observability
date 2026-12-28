@@ -507,3 +507,9 @@ func TestWorkerPoolAtomicAdmissionAndConcurrentMetricsRace(t *testing.T) {
 		t.Fatalf("expected queue depth clamped to 0 after completions, got %d", depth)
 	}
 }
+
+func TestServeWithTimeoutsReturnsListenError(t *testing.T) {
+	if err := serveWithTimeouts("invalid-address::", http.NewServeMux()); err == nil {
+		t.Fatal("expected an error for an invalid listen address")
+	}
+}
