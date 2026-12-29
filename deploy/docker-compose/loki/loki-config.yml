@@ -6,11 +6,11 @@ server:
 
 common:
   instance_addr: 127.0.0.1
-  path_prefix: /tmp/loki
+  path_prefix: /loki
   storage:
     filesystem:
-      chunks_directory: /tmp/loki/chunks
-      rules_directory: /tmp/loki/rules
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
   replication_factor: 1
   ring:
     kvstore:
@@ -33,7 +33,17 @@ schema_config:
         prefix: index_
         period: 24h
 
+# Data now lives in the loki-data volume, so cap it: the compactor deletes
+# chunks older than limits_config.retention_period.
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  retention_delete_delay: 2h
+  delete_request_store: filesystem
+
 limits_config:
+  retention_period: 168h
   allow_structured_metadata: true
   volume_enabled: true
   reject_old_samples: true

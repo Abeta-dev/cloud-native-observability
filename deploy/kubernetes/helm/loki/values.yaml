@@ -20,6 +20,14 @@ loki:
         index:
           prefix: loki_index_
           period: 24h
+  # retention_period only deletes data when the compactor has retention on.
+  # delete_request_store (not the removed boltdb-shipper shared_store) works
+  # on Loki 2.9 (this chart) and is required by Loki 3.x with retention on.
+  compactor:
+    retention_enabled: true
+    retention_delete_delay: 2h
+    compaction_interval: 10m
+    delete_request_store: s3
   limits_config:
     retention_period: 30d
     enforce_metric_name: false

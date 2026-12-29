@@ -1,6 +1,9 @@
 .PHONY: all up down up-single-node down-single-node restart logs ps traffic lint clean help
 
-COMPOSE_FILE := deploy/docker-compose/docker-compose.yml
+# Root compose.yaml includes deploy/docker-compose/docker-compose.yml. Using it
+# makes Compose read ./.env (GF_ADMIN_PASSWORD, CNO_BIND_ADDR, ...); pointing -f
+# at the nested file would silently ignore that .env.
+COMPOSE_FILE := compose.yaml
 SINGLE_NODE_COMPOSE_FILE := deploy/docker-compose/docker-compose.single-node.yml
 
 all: help
@@ -11,14 +14,14 @@ up: ## Start the complete local LGTM + OTel platform
 	docker compose -f $(COMPOSE_FILE) up -d --build
 	@echo "=========================================================================="
 	@echo "Observability Stack Active:"
-	@echo "  - Grafana (UI):        http://localhost:3000 (admin/admin)"
+	@echo "  - Grafana (UI):        http://localhost:3000 (admin, password from GF_ADMIN_PASSWORD, default admin)"
 	@echo "  - Prometheus (Metrics): http://localhost:9090"
 	@echo "  - Tempo (Tracing):      http://localhost:3200"
 	@echo "  - Loki (Logs):          http://localhost:3100"
 	@echo "  - OTel Collector OTLP:  localhost:4317 (gRPC), localhost:4318 (HTTP)"
 	@echo "=========================================================================="
 
-down: ## Stop the local observability platform
+down: ## Stop the local observability platform and delete its data volumes
 	@echo "Stopping observability platform..."
 	docker compose -f $(COMPOSE_FILE) down -v
 
@@ -30,7 +33,8 @@ down-single-node: ## Stop the single-node host-loopback VPS LGTM stack
 	@echo "Stopping Single-Node Host-Loopback VPS Observability Stack..."
 	docker compose -f $(SINGLE_NODE_COMPOSE_FILE) down
 
-restart: down up ## Restart the local platform
+restart: ## Restart the local platform containers (keeps named volumes)
+	docker compose -f $(COMPOSE_FILE) restart
 
 logs: ## Tail logs across all observability containers
 	docker compose -f $(COMPOSE_FILE) logs -f

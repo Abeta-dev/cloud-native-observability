@@ -507,3 +507,36 @@ func TestWorkerPoolAtomicAdmissionAndConcurrentMetricsRace(t *testing.T) {
 		t.Fatalf("expected queue depth clamped to 0 after completions, got %d", depth)
 	}
 }
+
+func TestServeWithTimeoutsReturnsListenError(t *testing.T) {
+	if err := serveWithTimeouts("invalid-address::", http.NewServeMux()); err == nil {
+		t.Fatal("expected an error for an invalid listen address")
+	}
+}
+
+func TestNewHTTPServerSetsTimeouts(t *testing.T) {
+	handler := http.NewServeMux()
+	srv := newHTTPServer(":0", handler)
+
+	if srv.Addr != ":0" {
+		t.Fatalf("expected Addr %q, got %q", ":0", srv.Addr)
+	}
+	if srv.Handler != handler {
+		t.Fatal("expected the given handler to be used")
+	}
+	cases := []struct {
+		name string
+		got  time.Duration
+		want time.Duration
+	}{
+		{"ReadHeaderTimeout", srv.ReadHeaderTimeout, 5 * time.Second},
+		{"ReadTimeout", srv.ReadTimeout, 15 * time.Second},
+		{"WriteTimeout", srv.WriteTimeout, 30 * time.Second},
+		{"IdleTimeout", srv.IdleTimeout, 60 * time.Second},
+	}
+	for _, c := range cases {
+		if c.got != c.want {
+			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
+		}
+	}
+}

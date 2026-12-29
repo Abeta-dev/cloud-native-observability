@@ -1,10 +1,15 @@
+# Every published port binds to 127.0.0.1 by default. Set CNO_BIND_ADDR=0.0.0.0
+# only on a trusted network, and set GF_ADMIN_PASSWORD and
+# GF_AUTH_ANONYMOUS_ENABLED=false first: Prometheus, Loki, Tempo, Alertmanager
+# and the collector have no authentication. Run via the root compose.yaml
+# (`make up`) so ./.env is read; this file alone ignores it.
 services:
   # 1. Prometheus - Metrics Scrape & Storage Engine
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: cno-prometheus
     ports:
-      - "9090:9090"
+      - "${CNO_BIND_ADDR:-127.0.0.1}:9090:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -12,9 +17,13 @@ services:
       - ./prometheus/alerts-outbox-cdc.yml:/etc/prometheus/alerts-outbox-cdc.yml:ro
       - ./prometheus/alerts-infra-runtime.yml:/etc/prometheus/alerts-infra-runtime.yml:ro
       - ./prometheus/alerts-compliance-security.yml:/etc/prometheus/alerts-compliance-security.yml:ro
+      - prometheus-data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}"
+      # Lets `curl -X POST localhost:9090/-/reload` pick up rule edits. The port
+      # is loopback-only by default, so only this machine can call it.
       - "--web.enable-lifecycle"
     restart: unless-stopped
     healthcheck:
@@ -33,9 +42,12 @@ services:
     image: grafana/loki:3.4.2
     container_name: cno-loki
     ports:
-      - "3100:3100"
+      - "${CNO_BIND_ADDR:-127.0.0.1}:3100:3100"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      # The image runs as uid 10001 and only /loki is owned by it; a volume at
+      # any other path starts root-owned and Loki crash-loops on mkdir.
+      - loki-data:/loki
     command: -config.file=/etc/loki/local-config.yaml
     restart: unless-stopped
     networks:
@@ -48,10 +60,10 @@ services:
     image: grafana/tempo:2.7.2
     container_name: cno-tempo
     ports:
-      - "3200:3200" # Tempo HTTP
-      - "4317:4317" # OTLP gRPC receiver
+      - "${CNO_BIND_ADDR:-127.0.0.1}:3200:3200" # Tempo HTTP (OTLP gRPC stays internal: apps send to the collector)
     volumes:
       - ./tempo/tempo-config.yml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
     command: ["-config.file=/etc/tempo.yaml"]
     restart: unless-stopped
     networks:
@@ -64,11 +76,12 @@ services:
     image: otel/opentelemetry-collector-contrib:0.119.0
     container_name: cno-otel-collector
     ports:
-      - "4318:4318" # OTLP HTTP receiver
-      - "8889:8889" # Prometheus spanmetrics exporter (traces_spanmetrics_*)
-      - "8890:8890" # Prometheus OTLP app metrics exporter (unprefixed)
-      - "8888:8888" # Internal collector metrics
-      - "13133:13133" # Health check extension
+      - "${CNO_BIND_ADDR:-127.0.0.1}:4317:4317" # OTLP gRPC receiver
+      - "${CNO_BIND_ADDR:-127.0.0.1}:4318:4318" # OTLP HTTP receiver
+      - "${CNO_BIND_ADDR:-127.0.0.1}:8889:8889" # Prometheus spanmetrics exporter (traces_spanmetrics_*)
+      - "${CNO_BIND_ADDR:-127.0.0.1}:8890:8890" # Prometheus OTLP app metrics exporter (unprefixed)
+      - "${CNO_BIND_ADDR:-127.0.0.1}:8888:8888" # Internal collector metrics
+      - "${CNO_BIND_ADDR:-127.0.0.1}:13133:13133" # Health check extension
     volumes:
       - ./otel-collector/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
@@ -88,17 +101,22 @@ services:
     image: grafana/grafana:11.6.16
     container_name: cno-grafana
     ports:
-      - "3000:3000"
+      - "${CNO_BIND_ADDR:-127.0.0.1}:3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD=admin
-      - GF_AUTH_ANONYMOUS_ENABLED=true
-      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+      - GF_SECURITY_ADMIN_USER=${GF_ADMIN_USER:-admin}
+      # Local default only; set GF_ADMIN_PASSWORD before binding beyond loopback.
+      - GF_SECURITY_ADMIN_PASSWORD=${GF_ADMIN_PASSWORD:-admin}
+      # Anonymous visitors can look at dashboards but not change datasources,
+      # users or alerting.
+      - GF_AUTH_ANONYMOUS_ENABLED=${GF_AUTH_ANONYMOUS_ENABLED:-true}
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || curl -s -f http://localhost:3000/api/health || exit 1"]
@@ -121,10 +139,11 @@ services:
     image: prom/alertmanager:v0.28.1
     container_name: cno-alertmanager
     ports:
-      - "9093:9093"
+      - "${CNO_BIND_ADDR:-127.0.0.1}:9093:9093"
     volumes:
       - ../kubernetes/alerts/alertmanager.yaml:/etc/alertmanager/alertmanager.yml:ro
       - ./alertmanager/secrets:/etc/alertmanager/secrets/alertmanager-secrets:ro
+      - alertmanager-data:/alertmanager
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"
@@ -145,7 +164,7 @@ services:
       dockerfile: Dockerfile
     container_name: cno-demo-app
     ports:
-      - "8080:8080"
+      - "${CNO_BIND_ADDR:-127.0.0.1}:8080:8080"
     environment:
       - PORT=8080
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -183,3 +202,11 @@ networks:
   cno-network:
     name: cloud-native-observability-net
     driver: bridge
+
+# Data survives `docker compose restart`; `make down` (down -v) clears it.
+volumes:
+  prometheus-data:
+  loki-data:
+  tempo-data:
+  grafana-data:
+  alertmanager-data:

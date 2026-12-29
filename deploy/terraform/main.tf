@@ -43,6 +43,7 @@ module "kubernetes_stack" {
   alertmanager_slack_webhook_url     = var.slack_webhook_url
   alertmanager_pagerduty_routing_key = var.pagerduty_service_key
   trace_retention_days               = var.trace_retention_days
+  log_retention_days                 = var.log_retention_days
 }
 
 # 3. Grafana Observability as Code (Datasources, Dashboards, Alert Rules, PagerDuty/Slack)

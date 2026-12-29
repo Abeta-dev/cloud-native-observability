@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- compose: Every published port in `deploy/docker-compose/docker-compose.yml` now binds to `127.0.0.1` (override with `CNO_BIND_ADDR`), so the unauthenticated Prometheus lifecycle API, Loki, Tempo, Alertmanager and the collector are no longer reachable from the network by default.
+- compose: Anonymous Grafana visitors get `Viewer` instead of `Admin`, and the admin password comes from `GF_ADMIN_PASSWORD` (default `admin` for loopback-only use).
+- argocd: `observability-secrets` sets `ignoreDifferences` on Secret `/data` with `RespectIgnoreDifferences=true`, so a rotated Grafana password or an External Secrets value is no longer reset to the committed development default by self-heal. `deploy/kubernetes/secrets/secrets.yaml` now uses base64 `data:` instead of write-only `stringData:` so that ignore compares cleanly; README and the manifests note that rotating the Secret after first bootstrap does not change the password already stored in `grafana.db`.
+- compose: `make up`/`logs`/`ps`/`clean` now run against the root `compose.yaml`, so `GF_ADMIN_PASSWORD`, `GF_AUTH_ANONYMOUS_ENABLED` and `CNO_BIND_ADDR` in `./.env` are applied (the nested file ignored that `.env`). README gains a Compose variable table and a trusted-network warning for the unauthenticated Prometheus lifecycle API, Loki, Tempo, Alertmanager and collector.
+- compose: Grafana sets `GF_USERS_AUTO_ASSIGN_ORG_ROLE=Viewer`; `kube-prometheus-stack` `values-base.yaml` pins `grafana.ini` anonymous auth off, sign-up off and `auto_assign_org_role: Viewer`.
+
+### Fixed
+- compose: Host port `4317` now goes to the OTel Collector instead of Tempo, so OTLP gRPC traffic gets the same `memory_limiter`, PII redaction and `spanmetrics` as OTLP HTTP. Tempo's OTLP receiver stays internal.
+- compose: Prometheus, Loki, Tempo, Grafana and Alertmanager keep data in named volumes, and Prometheus retention is bounded by `PROMETHEUS_RETENTION` (default `7d`). Loki's volume and paths are `/loki` (the only directory the uid-10001 image owns; a volume at `/tmp/loki` crash-looped Loki on `mkdir` permission denied), and its compactor deletes logs older than `168h`.
+- compose: `make restart` uses `docker compose restart` and keeps the named volumes (it previously ran `down -v`).
+- smoke test: `scripts/smoke_test.sh` asserts `up{job="loki"}`, `up{job="tempo"}` and `up{job="alertmanager"}` are `1`, so a crash-looping backend fails CI.
+- kubernetes: `deploy/kubernetes/helm/loki/values.yaml` enables compactor retention with `delete_request_store: s3` (not the removed `shared_store`), so `retention_period: 30d` actually deletes old chunks. The Terraform `kubernetes_stack` Loki release gets the same compactor retention, driven by `log_retention_days`.
+- kubernetes: New ArgoCD child app `deploy/kubernetes/argocd/apps/network-policies.yaml` (sync-wave `2`, `CreateNamespace=true`) syncs `deploy/kubernetes/network-policies/`, which the app-of-apps never applied before. Before turning it on, `observability-netpol.yaml` now lets the collector reach `loki-gateway` (TCP `8080`/`80`) for OTLP logs, lets the kube-apiserver reach the Prometheus Operator admission webhook (`10250`), and lets the monitoring plane reach the kube-apiserver (`6443`), kubelet (`10250`) and host-network node-exporter (`9100`).
+- demo-app: The HTTP server sets read-header, read, write and idle timeouts (`newHTTPServer`, unit-tested for the exact `5s`/`15s`/`30s`/`60s` values).
+
 ## [0.7.2] - 2026-12-22
 
 Hardening patch release adding a 5-minute request volume floor (`>= 20` req/5m) and `{status_class!=""}` double-counting guard to `FrontendAPIFiveXXSurge`, wiring Kubernetes OTel Collector `podMonitor`/`serviceMonitor` metrics scraping (`:8888`/`:8889`/`:8890`) with tightened `monitoring`/`opentelemetry` `NetworkPolicy` isolation, migrating tail sampling to anchored RE2 prefix regexes on stable OTel SemConv `url.path` and modern `service.telemetry.metrics.readers` (`>= 0.110` confmap-safe), running `demo-app` as non-root on `alpine:3.23.8` (`golang:1.26.0-alpine3.23`), and upgrading multi-arch LGTM + OTel container images — synchronized to `v0.7.2` across docs, skills, ArgoCD manifests, and portal metadata.

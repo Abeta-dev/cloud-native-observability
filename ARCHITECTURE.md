@@ -90,11 +90,14 @@ The single greatest differentiator of this platform is **zero-context-switch cor
 
 All Kubernetes workloads in this repository are managed via the **App-of-Apps pattern**:
 - Root application: [`deploy/kubernetes/argocd/app-of-apps.yaml`](deploy/kubernetes/argocd/app-of-apps.yaml)
-- Declarative child applications:
-  - `kube-prometheus-stack` (Monitoring namespace)
-  - `loki` (Logging namespace)
-  - `tempo-distributed` (Tracing namespace)
-  - `opentelemetry-collector` (OpenTelemetry namespace)
+- Declarative child applications (7, ordered by `argocd.argoproj.io/sync-wave`):
+  - `observability-secrets` (Monitoring namespace, wave `-1`: bootstrap credentials, values ignored after first sync)
+  - `kube-prometheus-stack` (Monitoring namespace, wave `0`)
+  - `loki` (Logging namespace, wave `0`)
+  - `tempo-distributed` (Tracing namespace, wave `0`)
+  - `opentelemetry-collector` (OpenTelemetry namespace, wave `1`)
+  - `observability-alerts` (Monitoring namespace, wave `1`: `PrometheusRule` CRDs)
+  - `observability-network-policies` (Monitoring & OpenTelemetry namespaces, wave `2`: `NetworkPolicy` isolation)
 - **Self-Healing**: Out-of-band drifts are automatically corrected by ArgoCD reconciliation loops.
 
 ---

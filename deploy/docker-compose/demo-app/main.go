@@ -69,9 +69,27 @@ var (
 	otlpSem        = make(chan struct{}, maxOTLPConcurrency)
 	otlpWG         sync.WaitGroup
 	taskExecDelay  = 100 * time.Millisecond
-	listenAndServe = http.ListenAndServe
+	listenAndServe = serveWithTimeouts
 	exitFunc       = os.Exit
 )
+
+// newHTTPServer builds the demo-app server with read, write and idle limits so
+// a slow client cannot hold a connection open forever.
+func newHTTPServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+}
+
+// serveWithTimeouts is http.ListenAndServe on a newHTTPServer.
+func serveWithTimeouts(addr string, handler http.Handler) error {
+	return newHTTPServer(addr, handler).ListenAndServe()
+}
 
 func newCircuitBreaker() *CircuitBreaker {
 	c := &CircuitBreaker{

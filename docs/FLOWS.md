@@ -56,10 +56,11 @@ flowchart TD
 ## 3. Kubernetes GitOps Delivery Flow (ArgoCD App-of-Apps + Helm Overlays)
 
 1. Root application [`deploy/kubernetes/argocd/app-of-apps.yaml`](../deploy/kubernetes/argocd/app-of-apps.yaml) tracks release tag `v0.7.2`.
-2. Child `Application` manifests under `deploy/kubernetes/argocd/apps/` reconcile:
-   - `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana)
-   - `loki`, `tempo`, `opentelemetry-collector`
-   - `observability-alerts` (SLO recording rules, burn-rate alerts, Alertmanager config)
+2. Child `Application` manifests under `deploy/kubernetes/argocd/apps/` reconcile (by sync-wave):
+   - `observability-secrets` (wave `-1`: Grafana admin & Alertmanager receiver Secrets, values ignored after first sync)
+   - `kube-prometheus-stack` (Prometheus, Alertmanager, Grafana), `loki`, `tempo` (wave `0`)
+   - `opentelemetry-collector` and `observability-alerts` (SLO recording rules, burn-rate alerts, Alertmanager config) (wave `1`)
+   - `observability-network-policies` (wave `2`: `monitoring` & `opentelemetry` `NetworkPolicy` isolation, once the collector app has created `opentelemetry`)
 3. Each chart layers base values (`deploy/kubernetes/helm/*/values-base.yaml`) with cloud-specific overlays (`values-eks.yaml`, `values-gke.yaml`) and strict `NetworkPolicy` isolation (`deploy/kubernetes/network-policies/`).
 
 ---

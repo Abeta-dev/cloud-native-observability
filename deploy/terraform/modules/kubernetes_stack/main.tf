@@ -164,6 +164,17 @@ resource "helm_release" "loki" {
             region = var.aws_region
           } : null
         }
+        # Same retention model as helm/loki/values.yaml: the compactor only
+        # deletes chunks when retention_enabled is on.
+        compactor = {
+          retention_enabled      = true
+          retention_delete_delay = "2h"
+          compaction_interval    = "10m"
+          delete_request_store   = var.loki_s3_bucket != "" ? "s3" : "filesystem"
+        }
+        limits_config = {
+          retention_period = "${var.log_retention_days * 24}h"
+        }
       }
     })
   ]

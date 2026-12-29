@@ -60,6 +60,12 @@ variable "trace_retention_days" {
   default     = 30
 }
 
+variable "log_retention_days" {
+  type        = number
+  description = "Retention period in days for Loki logs (enforced by the Loki compactor)"
+  default     = 30
+}
+
 variable "alertmanager_retention" {
   type        = string
   description = "Retention period for Alertmanager notifications"

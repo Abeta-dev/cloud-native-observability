@@ -86,13 +86,36 @@ make up
 
 | Service | Port | Description | Credentials |
 |---|:---:|---|---|
-| **Grafana** | [`http://localhost:3000`](http://localhost:3000) | Unified visualization UI with pre-provisioned dashboards | Anonymous (Admin) / `admin:admin` |
+| **Grafana** | [`http://localhost:3000`](http://localhost:3000) | Unified visualization UI with pre-provisioned dashboards | Anonymous (Viewer) / `admin` with `GF_ADMIN_PASSWORD` (default `admin`) |
 | **Prometheus** | [`http://localhost:9090`](http://localhost:9090) | Time-series metrics engine & PromQL console | None |
 | **Tempo** | [`http://localhost:3200`](http://localhost:3200) | Distributed trace search and retrieval | None |
 | **Loki** | [`http://localhost:3100`](http://localhost:3100) | Log stream query endpoint | None |
 | **Alertmanager** | [`http://localhost:9093`](http://localhost:9093) | Alert routing, silencing, and notification dispatcher | None |
 | **Demo App** | [`http://localhost:8080`](http://localhost:8080) | Reference microservice emitting RED metrics, spans, and structured logs | None |
 | **OTel Collector** | `localhost:4317` (gRPC) / `localhost:4318` (HTTP) | OTLP telemetry ingestion gateway | None |
+
+Every port binds to `127.0.0.1` by default. `make` targets run Compose against the root `compose.yaml`, so a `.env` file next to it is picked up (running `docker compose -f deploy/docker-compose/docker-compose.yml` directly ignores that `.env`). Data lives in named volumes and survives `make restart`; `make down` and `make clean` delete it. Loki keeps 7 days (`168h`, compactor retention) and Prometheus keeps `PROMETHEUS_RETENTION` (default `7d`).
+
+#### Compose environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `CNO_BIND_ADDR` | `127.0.0.1` | Host address every published port binds to. |
+| `GF_ADMIN_USER` | `admin` | Grafana admin user name. |
+| `GF_ADMIN_PASSWORD` | `admin` | Grafana admin password. Only applied when the `grafana-data` volume is first created; after that, change it in Grafana or run `make down` to start fresh. |
+| `GF_AUTH_ANONYMOUS_ENABLED` | `true` | Anonymous Viewer access to dashboards. Set `false` for anything beyond your own machine. |
+| `PROMETHEUS_RETENTION` | `7d` | Prometheus TSDB retention. |
+
+> [!WARNING]
+> **Only set `CNO_BIND_ADDR=0.0.0.0` on a trusted network.** Prometheus (with `--web.enable-lifecycle`, so anyone who can reach it can `POST /-/reload` or `/-/quit`), Loki, Tempo, Alertmanager and the OTel Collector have no authentication, and Grafana allows anonymous viewing by default. Before binding beyond loopback, put these in `.env` next to `compose.yaml`:
+>
+> ```bash
+> GF_ADMIN_PASSWORD=<a strong password>
+> GF_AUTH_ANONYMOUS_ENABLED=false
+> CNO_BIND_ADDR=0.0.0.0
+> ```
+>
+> For a host reachable from the internet, use the single-node profile (`make up-single-node`), which keeps every port on `127.0.0.1` behind an authenticating reverse proxy.
 
 ### Synthetic Traffic Generation
 The sandbox automatically runs a continuous traffic generator targeting `demo-app` to populate Prometheus metrics, Loki logs, and Tempo traces upon `make up`. You can also trigger additional bursts manually:
@@ -254,6 +277,9 @@ ArgoCD automatically reconciles and manages:
 - `tempo-distributed` (Sync-Wave `0`: Scalable trace storage with S3/GCS)
 - `opentelemetry-collector` (Sync-Wave `1`: DaemonSet with `k8sattributes` processor)
 - `observability-alerts` (Sync-Wave `1`: Google SRE multi-window burn-rate & Kubernetes node `PrometheusRule` CRDs)
+- `observability-network-policies` (Sync-Wave `2`: `monitoring` & `opentelemetry` `NetworkPolicy` isolation, after the collector app creates `opentelemetry`)
+
+`observability-secrets` creates development credentials once and then ignores their values, so ArgoCD will not reset a rotated value. Grafana persists its users in `grafana.db` (`grafana.persistence.enabled: true`) and reads `admin-password` only when that database is first created, so rotating the Secret after the first bootstrap does **not** change the live admin password: change it in Grafana too (UI or `grafana cli admin reset-admin-password`), or put the real value in place through Sealed Secrets or External Secrets **before** the first sync.
 
 Cloud provider overlay templates are available in [`deploy/kubernetes/examples/overlays/`](deploy/kubernetes/examples/overlays/) for AWS EKS (`values-eks.yaml` with gp3 & IRSA) and GCP GKE (`values-gke.yaml` with Workload Identity).
 
