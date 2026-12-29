@@ -1,9 +1,9 @@
 ---
 name: cno-sre-slo-alerting
-description: Google SRE multi-window multi-burn-rate SLO alerting, HTTP resilience alerts, volume-gated low-traffic protection, runtime/DB/host alerts, compliance/security & serverless DB pool alerts, Prometheus recording rules, Alertmanager routing parity, and PromQL AST equivalence gates for github.com/abeta-dev/cloud-native-observability (v0.7.2).
+description: Google SRE multi-window multi-burn-rate SLO alerting, HTTP resilience alerts, volume-gated low-traffic protection, runtime/DB/host alerts, compliance/security & serverless DB pool alerts, Prometheus recording rules, Alertmanager routing parity, and PromQL AST equivalence gates for github.com/abeta-dev/cloud-native-observability (v0.8.0).
 ---
 
-# `cno-sre-slo-alerting` Subskill (`v0.7.2`)
+# `cno-sre-slo-alerting` Subskill (`v0.8.0`)
 
 Key configuration paths:
 - `deploy/slo/canonical_sli.promql`

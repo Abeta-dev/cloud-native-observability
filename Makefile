@@ -60,7 +60,7 @@ lint-terraform: ## Lint Terraform with TFLint and format check
 	@echo "Running TFLint..."
 	cd deploy/terraform && tflint --init && tflint --recursive
 
-check-release-readiness: ## Verify repository readiness before tagging a release (usage: make check-release-readiness TAG=v0.7.2)
+check-release-readiness: ## Verify repository readiness before tagging a release (usage: make check-release-readiness TAG=v0.8.0)
 	@./scripts/check_tag_readiness.sh $(TAG)
 
 clean: ## Remove temporary containers, networks, and volumes
