@@ -7,7 +7,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-29
+
+Security-hardened and retention-complete minor release binding Docker Compose telemetry ports strictly to `127.0.0.1` (`CNO_BIND_ADDR`), defaulting anonymous Grafana access to `Viewer` with `GF_ADMIN_PASSWORD` and root `.env` support, routing host port `4317` gRPC traffic through the OTel Collector, enabling named-volume persistence and Loki `/loki` compactor retention (`168h` Compose / `30d` Helm & Terraform), enforcing ArgoCD `observability-secrets` `/data` drift protection and a new `observability-network-policies` child app (`sync-wave: 2`), asserting `loki`/`tempo`/`alertmanager` health in `smoke_test.sh`, and adding explicit HTTP server timeouts in `demo-app` — synchronized to `v0.8.0` across docs, skills, ArgoCD manifests, and portal metadata.
 
 ### Security
 - compose: Every published port in `deploy/docker-compose/docker-compose.yml` now binds to `127.0.0.1` (override with `CNO_BIND_ADDR`), so the unauthenticated Prometheus lifecycle API, Loki, Tempo, Alertmanager and the collector are no longer reachable from the network by default.
@@ -24,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - kubernetes: `deploy/kubernetes/helm/loki/values.yaml` enables compactor retention with `delete_request_store: s3` (not the removed `shared_store`), so `retention_period: 30d` actually deletes old chunks. The Terraform `kubernetes_stack` Loki release gets the same compactor retention, driven by `log_retention_days`.
 - kubernetes: New ArgoCD child app `deploy/kubernetes/argocd/apps/network-policies.yaml` (sync-wave `2`, `CreateNamespace=true`) syncs `deploy/kubernetes/network-policies/`, which the app-of-apps never applied before. Before turning it on, `observability-netpol.yaml` now lets the collector reach `loki-gateway` (TCP `8080`/`80`) for OTLP logs, lets the kube-apiserver reach the Prometheus Operator admission webhook (`10250`), and lets the monitoring plane reach the kube-apiserver (`6443`), kubelet (`10250`) and host-network node-exporter (`9100`).
 - demo-app: The HTTP server sets read-header, read, write and idle timeouts (`newHTTPServer`, unit-tested for the exact `5s`/`15s`/`30s`/`60s` values).
+
+### Changed
+- release: Synchronized `AGENTS.md`, `skills/*/SKILL.md`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (`0.8.x` Active / Current, currently `v0.8.0`), `Makefile`, `.github/module-agents.json`, `.github/copilot-instructions.md`, `.github/agents/*.agent.md`, `.github/instructions/*.instructions.md`, `.github/workflows/release.yml`, `docs/FLOWS.md`, `docs/CODEGRAPH.md`, `docs/INTEGRATION_GUIDE.md`, `docs/VERSIONING.md`, `docs/index.html`, `docs/llms.txt`, `llms.txt`, `deploy/kubernetes/argocd/` manifests (`targetRevision: v0.8.0`), `scripts/check_version.sh`, and `scripts/module_agent_review.sh` to `v0.8.0`.
 
 ## [0.7.2] - 2026-12-22
 

@@ -40,13 +40,13 @@ Before evaluating any diff, ground yourself in this exact order:
 
 ### 4. Grafana, Helm, ArgoCD & Terraform IaC
 - All 9 Grafana dashboards under `deploy/docker-compose/grafana/dashboards/` are indexed in `docs/CODEGRAPH.md` and query only exported metrics in `scripts/check_version.sh`.
-- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.7.2`).
+- ArgoCD `targetRevision` and raw `valueFiles` URLs match the canonical release version (`v0.8.0`).
 - Terraform modules follow `terraform fmt` / `validate` / `tflint` hygiene with zero plaintext secrets; containers enforce `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, and `drop: ["ALL"]`.
 
 ### 5. Security, Workflows, Docs & `/impeccable`
 - Zero leaked credentials, keys, `.env` files, or hardcoded local/home-directory filesystem paths (`./scripts/check_docs_guardrails.sh`).
 - `.github/workflows/*.yml` files pin every `uses:` to a 40-char SHA, set `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`, use least-privilege `permissions:`, and never interpolate `${{ github.event.* }}` or `${{ github.head_ref }}` inside `run:`.
-- `llms.txt` and `docs/llms.txt` are byte-for-byte identical, `SECURITY.md` reflects the active minor series (`0.7.x`), docs pass truthfulness gates, and `docs/index.html` passes `impeccable detect --json docs/index.html` (`[]`).
+- `llms.txt` and `docs/llms.txt` are byte-for-byte identical, `SECURITY.md` reflects the active minor series (`0.8.x`), docs pass truthfulness gates, and `docs/index.html` passes `impeccable detect --json docs/index.html` (`[]`).
 
 ## Output Format
 
