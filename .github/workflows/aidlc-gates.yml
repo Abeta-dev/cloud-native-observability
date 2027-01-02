@@ -22,23 +22,23 @@ concurrency:
 jobs:
   hygiene-and-skills:
     if: github.event_name != 'pull_request_review'
-    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-hygiene-gate.yml@5ed58a9016cadc03739f422a1cd9b31fa92df635 # v0.6.12
+    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-hygiene-gate.yml@2881ed1063a49ced4a8bd8d103f34429a6bfdb05 # v0.6.13
     with:
       check_llms_parity: true
       check_skills_and_ide_configs: true
 
   ruthless-pr-audit:
     if: github.event_name != 'pull_request_review'
-    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-ruthless-pr-review.yml@5ed58a9016cadc03739f422a1cd9b31fa92df635 # v0.6.12
+    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-ruthless-pr-review.yml@2881ed1063a49ced4a8bd8d103f34429a6bfdb05 # v0.6.13
     with:
       stack: observability
       base_ref: origin/main
       fail_on: high
-      harness_ref: 7b0e04b80dad515fc6080236b29efd31840fd38a
+      harness_ref: 2881ed1063a49ced4a8bd8d103f34429a6bfdb05 # v0.6.13
 
   pr-review-integrity:
     if: github.event_name == 'pull_request' || github.event_name == 'pull_request_review'
-    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-pr-review-gate.yml@5ed58a9016cadc03739f422a1cd9b31fa92df635 # v0.6.12
+    uses: Abeta-dev/abeta-aidlc/.github/workflows/reusable-pr-review-gate.yml@2881ed1063a49ced4a8bd8d103f34429a6bfdb05 # v0.6.13
     with:
       pr_number: "${{ github.event.pull_request.number }}"
-      harness_ref: 7b0e04b80dad515fc6080236b29efd31840fd38a
+      harness_ref: 2881ed1063a49ced4a8bd8d103f34429a6bfdb05 # v0.6.13
